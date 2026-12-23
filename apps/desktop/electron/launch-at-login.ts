@@ -1,3 +1,5 @@
+export const LOGIN_ITEM_NAME = 'Copyrade'
+
 export type LoginItemContext = {
   appPath: string
   execPath: string
