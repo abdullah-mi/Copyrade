@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://copyrade-staging.abdullahijaz-m.workers.dev"><img alt="Open the web app" src="https://img.shields.io/badge/Open-web%20app-2EA44F"></a>
-  <a href="docs/getting-started.md"><img alt="Windows source build" src="https://img.shields.io/badge/Windows-source%20build-0078D4"></a>
+  <a href="https://github.com/abdullah-mi/Copyrade/releases/download/v0.1.3/Copyrade-0.1.3.Setup.exe"><img alt="Download Copyrade for Windows" src="https://img.shields.io/badge/Download-Windows%20x64-0078D4"></a>
   <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache%202.0-555555"></a>
 </p>
 
@@ -15,21 +15,13 @@
 
 Copyrade sends text, links, and images from your phone's browser to the clipboard on your Windows PC. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev), connect to a PC registered to your account, and paste with `Ctrl+V`.
 
-Copyrade is in early development. The web app is available now; the Windows installer is still undergoing testing. To try the receiver, build it from source using the steps below.
-
 ## Get started
 
-You need Windows, [Node.js 24 or later (includes npm)](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads), and a Google or GitHub account.
+1. [Download the Windows x64 installer](https://github.com/abdullah-mi/Copyrade/releases/download/v0.1.3/Copyrade-0.1.3.Setup.exe) and run it.
+2. Open Copyrade from Start and choose **Register this PC**. Sign in with Google or GitHub and approve the PC.
+3. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, sign in to the same account, and connect to your PC.
 
-```powershell
-git clone https://github.com/abdullah-mi/Copyrade.git
-cd Copyrade
-npm ci
-npm run build:shared
-npm start --workspace @copyrade/desktop
-```
-
-In the desktop app, choose **Register this PC**. Sign in through the browser and approve the device. Then open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, choose your PC, and connect. [Full setup and troubleshooting](docs/getting-started.md).
+This is an unsigned alpha. Windows may show a publisher warning. [Release notes and checksum](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3) · [Build from source and troubleshoot](docs/getting-started.md)
 
 ## Features
 
@@ -58,7 +50,7 @@ Connections can fail on restrictive networks because TURN relay fallback has not
 | --- | --- | --- |
 | Accounts, approved devices, and text transfer | Complete | Google/GitHub sign-in, device presence, authenticated signaling, and text delivery |
 | [Image transfer](https://github.com/abdullah-mi/Copyrade/milestone/2) | In progress | JPEG/PNG delivery works; finish cancellation and wider testing |
-| [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | In progress | Finish installer testing, signing, and distribution |
+| [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | Available | Windows x64 installer on GitHub Releases. Broader testing and signing are planned. |
 | Faster sharing and connection | Planned | Automatic connection and an iPhone Shortcut |
 | More account and network options | Planned | Email/password, account-less pairing, local-only mode, and encrypted relay fallback |
 | Original files and mobile app | Planned | Preserve original file formats and build a dedicated mobile client |
