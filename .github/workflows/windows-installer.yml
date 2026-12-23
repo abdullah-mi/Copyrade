@@ -1,0 +1,69 @@
+name: Windows installer
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          $npmVersion = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+          npm install --global $npmVersion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci
+      - name: Run project checks
+        run: |
+          npm run build:shared
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+      - name: Build installer
+        run: npm run make:windows
+      - name: Check packaged files and record installer checksum
+        id: installer
+        run: |
+          @'
+          import { listPackage } from '@electron/asar'
+          const entries = listPackage('out/Copyrade-win32-x64/resources/app.asar')
+            .map(entry => entry.replaceAll('\\', '/'))
+          const allowed = /^\/(?:package\.json|assets(?:\/copyrade(?:-tray\.png|\.ico))?|dist(?:\/index\.html|\/assets(?:\/index-[\w-]+\.(?:css|js))?)?|dist-electron(?:\/[\w-]+\.js)?)$/
+          const unexpected = entries.filter(entry => !allowed.test(entry))
+          if (unexpected.length) throw new Error(`Unexpected packaged files: ${unexpected.join(', ')}`)
+          for (const required of ['/package.json', '/dist/index.html', '/dist-electron/main.js', '/dist-electron/preload.js']) {
+            if (!entries.includes(required)) throw new Error(`Missing packaged file: ${required}`)
+          }
+          '@ | node --input-type=module
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $fileName = "Copyrade-$version Setup.exe"
+          $installer = "out/make/squirrel.windows/x64/$fileName"
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+          "$hash  $fileName" | Set-Content -LiteralPath "$installer.sha256" -Encoding ascii
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "path=$installer" >> $env:GITHUB_OUTPUT
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: copyrade-windows-x64-${{ steps.installer.outputs.version }}
+          path: |
+            ${{ steps.installer.outputs.path }}
+            ${{ steps.installer.outputs.path }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
