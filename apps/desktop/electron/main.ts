@@ -19,7 +19,7 @@ import {
 } from './clipboard-request.js'
 import type { ClipboardWriteResult } from './clipboard-request.js'
 import { DeviceEnrollmentManager } from './device-enrollment.js'
-import { loginItemTarget, shouldStartHidden } from './launch-at-login.js'
+import { LOGIN_ITEM_NAME, loginItemTarget, shouldStartHidden } from './launch-at-login.js'
 import { handleSquirrelEvent } from './squirrel-events.js'
 import { shouldHideWindowOnClose } from './window-lifecycle.js'
 
@@ -177,7 +177,7 @@ function setLoginItem(enabled: unknown) {
   const target = currentLoginItemTarget()
   app.setLoginItemSettings({
     ...target,
-    name: 'Copyrade',
+    name: LOGIN_ITEM_NAME,
     openAtLogin: enabled,
   })
   return loginItemStatus()
