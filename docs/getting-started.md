@@ -1,8 +1,8 @@
 # Developer getting started
 
-Copyrade is in early development. The Windows installer is undergoing internal
-testing; the supported way to try the receiver is to build it from this
-repository.
+The [Windows x64 alpha installer](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3)
+is available on GitHub Releases. This guide covers building and testing
+Copyrade from source.
 
 ## Requirements
 
@@ -45,8 +45,9 @@ Safari requires a user action to read clipboard content and may display its
 native **Paste** callout. Backgrounding Safari can close the WebRTC connection;
 request a new connection after returning to the page.
 
-The web app is public, but there is no public desktop release, signed installer,
-or automatic update path yet. Compatibility testing is ongoing.
+The desktop alpha installer is unsigned. For future versions, check
+[GitHub Releases](https://github.com/abdullah-mi/Copyrade/releases).
+Compatibility testing is ongoing.
 
 ## Local unauthenticated connection diagnostic
 

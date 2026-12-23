@@ -5,8 +5,9 @@ receiver presence, accepts authenticated WebRTC connection requests, validates
 text and image transfers, writes them to the native Windows clipboard, and
 returns a matching acknowledgement.
 
-Copyrade is not yet available as a downloadable Windows app. For now, this
-source-run receiver provides the authenticated clipboard-transfer path.
+The [Windows x64 alpha installer](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3)
+is available on GitHub Releases. Use the steps below to build the receiver
+from source.
 
 ## Run from source
 
