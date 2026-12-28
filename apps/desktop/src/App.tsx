@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
-import { ImageTransferReceiver, handleIncomingTextTransfer } from '@copyrade/transfer'
+import { BinaryTransferReceiver, handleIncomingTextTransfer } from '@copyrade/transfer'
 import './App.css'
 
 const connection = new DevelopmentConnection()
@@ -9,11 +9,17 @@ const DEVICE_REVOKED_CLOSE_CODE = 4003
 type WriteStatus = 'idle' | 'writing' | 'success' | 'error'
 type EnrollmentState = 'loading' | 'unenrolled' | 'starting' | 'waiting' | 'cancelling' | 'enrolled' | 'error'
 type PresenceState = 'offline' | 'connecting' | 'online'
+type PendingPhoto = {
+  filename: string
+  save(): void
+  discard(): void
+}
 
 function App() {
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
   const [connectionError, setConnectionError] = useState('')
   const [text, setText] = useState('')
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null)
   const [status, setStatus] = useState<WriteStatus>('idle')
   const [statusMessage, setStatusMessage] = useState(
     'Enter text to test the Windows clipboard.',
@@ -113,8 +119,39 @@ function App() {
   }, [resetReceiverConnections])
 
   useEffect(() => {
-    const imageReceiver = new ImageTransferReceiver({
+    const imageReceiver = new BinaryTransferReceiver({
       writeImage: (mimeType, bytes) => window.copyrade.clipboard.writeImage(mimeType, bytes),
+      saveFile: (filename, bytes, signal) => new Promise((resolve) => {
+        const dismiss = () => setPendingPhoto((current) => current === photo ? null : current)
+        const photo: PendingPhoto = {
+          filename,
+          save() {
+            dismiss()
+            if (signal.aborted) return
+            setStatus('writing')
+            setStatusMessage('Saving photo…')
+            void window.copyrade.files.savePhoto(filename, bytes).then((result) => {
+              setStatus(result.ok ? 'success' : 'error')
+              setStatusMessage(result.ok ? 'Photo saved.' : result.error.message)
+              resolve(result)
+            }).catch(() => {
+              setStatus('error')
+              setStatusMessage('Windows could not save the file.')
+              resolve({ ok: false, error: { code: 'WRITE_FAILED', message: 'Windows could not save the file.' } })
+            })
+          },
+          discard() {
+            dismiss()
+            resolve({ ok: false, error: { code: 'WRITE_FAILED', message: 'The file was not saved.' } })
+          },
+        }
+        if (signal.aborted) {
+          photo.discard()
+          return
+        }
+        signal.addEventListener('abort', photo.discard, { once: true })
+        setPendingPhoto(photo)
+      }),
       send: (message) => connection.sendData(message),
       onWriteStart: () => {
         setStatus('writing')
@@ -406,6 +443,15 @@ function App() {
             {enrollmentMessage}
           </p>
         </section>
+
+        {pendingPhoto && (
+          <section aria-labelledby="received-photo-title">
+            <h2 id="received-photo-title">Received photo</h2>
+            <p role="status" className="received-filename">{pendingPhoto.filename}</p>
+            <button type="button" onClick={pendingPhoto.save}>Save file</button>
+            <button type="button" className="secondary-button" onClick={pendingPhoto.discard}>Discard</button>
+          </section>
+        )}
 
         <section aria-labelledby="startup-title">
           <h2 id="startup-title">Startup</h2>

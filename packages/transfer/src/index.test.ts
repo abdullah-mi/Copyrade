@@ -6,8 +6,8 @@ import {
   encodeProtocolMessage,
 } from '@copyrade/protocol'
 import {
-  ImageTransferReceiver,
-  ImageTransferSender,
+  BinaryTransferReceiver,
+  BinaryTransferSender,
   TextTransferSender,
   handleIncomingTextTransfer,
   type OutgoingTransferResult,
@@ -146,12 +146,12 @@ describe('image transfer', () => {
     const acknowledgements: string[] = []
     const results: OutgoingTransferResult[] = []
     const bytes = Uint8Array.from({ length: 50_000 }, (_, index) => index % 251)
-    const sender = new ImageTransferSender(
+    const sender = new BinaryTransferSender(
       async (message) => { outbound.push(message) },
       (result) => results.push(result),
       { createId: () => transferId },
     )
-    const receiver = new ImageTransferReceiver({
+    const receiver = new BinaryTransferReceiver({
       writeImage: async (mimeType, received) => {
         assert.equal(mimeType, 'image/png')
         assert.deepEqual(received, bytes)
@@ -174,12 +174,12 @@ describe('image transfer', () => {
     const outbound: string[] = []
     const responses: string[] = []
     let writes = 0
-    const sender = new ImageTransferSender(
+    const sender = new BinaryTransferSender(
       async (message) => { outbound.push(message) },
       () => {},
       { createId: () => transferId },
     )
-    const receiver = new ImageTransferReceiver({
+    const receiver = new BinaryTransferReceiver({
       writeImage: async () => {
         writes += 1
         return { ok: true, byteLength: 1 }
@@ -195,6 +195,73 @@ describe('image transfer', () => {
     assert.equal(responses.length, 1)
     const response = decodeProtocolMessage(responses[0])
     assert.equal(response.ok && response.message.kind === 'ERROR', true)
+    sender.dispose()
+    receiver.dispose()
+  })
+})
+
+describe('photo file transfer', () => {
+  it('preserves the file bytes and acknowledges only after Save As completes', { timeout: 5_000 }, async () => {
+    const outbound: string[] = []
+    const responses: string[] = []
+    const results: OutgoingTransferResult[] = []
+    const bytes = Uint8Array.from({ length: 1_100_000 }, (_, index) => index % 251)
+    let notifyReady!: () => void
+    const ready = new Promise<void>((resolve) => { notifyReady = resolve })
+    let finishSave!: () => void
+    const saved = new Promise<{ ok: true; byteLength: number }>((resolve) => {
+      finishSave = () => resolve({ ok: true, byteLength: bytes.byteLength })
+    })
+    const sender = new BinaryTransferSender(
+      async (message) => { outbound.push(message) },
+      (result) => results.push(result),
+      { createId: () => transferId },
+    )
+    const receiver = new BinaryTransferReceiver({
+      writeImage: async () => assert.fail('A file must not change the clipboard.'),
+      saveFile: async (filename, received) => {
+        assert.equal(filename, 'photo.HEIC')
+        assert.deepEqual(received, bytes)
+        notifyReady()
+        return saved
+      },
+      send: (message) => responses.push(message),
+    })
+
+    await sender.sendFile('photo.HEIC', bytes)
+    for (const raw of outbound.slice(0, -1)) assert.equal(await receiver.handleMessage(raw), true)
+    const completion = receiver.handleMessage(outbound.at(-1))
+    await ready
+    assert.equal(responses.length, 0)
+    assert.equal(await receiver.handleMessage(outbound.at(-1)), true)
+    finishSave()
+    await completion
+    assert.equal(responses.length, 1)
+    assert.equal(sender.handleMessage(responses[0]), true)
+    assert.deepEqual(results, [{ ok: true, transferId, byteLength: bytes.byteLength }])
+  })
+
+  it('rejects a corrupted file before making it available to save', async () => {
+    const outbound: string[] = []
+    const responses: string[] = []
+    const sender = new BinaryTransferSender(
+      async (message) => { outbound.push(message) },
+      () => {},
+      { createId: () => transferId },
+    )
+    const receiver = new BinaryTransferReceiver({
+      writeImage: async () => assert.fail('A file must not change the clipboard.'),
+      saveFile: async () => assert.fail('A corrupted file must not be saved.'),
+      send: (message) => responses.push(message),
+    })
+    await sender.sendFile('photo.HEIC', Uint8Array.of(1, 2, 3))
+    const [start, chunk, end] = outbound
+    await receiver.handleMessage(start)
+    await receiver.handleMessage(chunk!.replace('AQID', 'AAAA'))
+    await receiver.handleMessage(end)
+    assert.equal(responses.length, 1)
+    const response = decodeProtocolMessage(responses[0])
+    assert.equal(response.ok && response.message.kind, 'ERROR')
     sender.dispose()
     receiver.dispose()
   })

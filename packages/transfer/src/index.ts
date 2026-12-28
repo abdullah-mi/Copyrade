@@ -1,16 +1,23 @@
 import {
+  FILE_CHUNK_BYTES,
   IMAGE_CHUNK_BYTES,
+  MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
   PROTOCOL_VERSION,
   createImageTransferStartMessage,
   createTextTransferMessage,
   decodeProtocolMessage,
   encodeProtocolMessage,
+  parseProtocolMessage,
   type ErrorMessage,
+  type FileTransferStartMessage,
   type ImageMimeType,
+  type ImageTransferStartMessage,
   type ProtocolErrorCode,
   type ProtocolMessage,
 } from '@copyrade/protocol'
+
+export { MAX_FILE_BYTES } from '@copyrade/protocol'
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
@@ -207,8 +214,8 @@ export class TextTransferSender {
   }
 }
 
-export class ImageTransferSender {
-  private pending: PendingTransfer | null = null
+export class BinaryTransferSender {
+  private pending: (PendingTransfer & { ack: 'CLIPBOARD_ACK' | 'FILE_ACK' }) | null = null
 
   constructor(
     private readonly send: (message: string) => Promise<void>,
@@ -221,32 +228,59 @@ export class ImageTransferSender {
   ) {}
 
   async sendImage(mimeType: ImageMimeType, bytes: Uint8Array): Promise<{ transferId: string; byteLength: number }> {
-    if (this.pending) throw new Error('An image transfer is already in progress.')
     if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) {
       throw new RangeError('Clipboard images must contain 1 byte to 16 MiB.')
     }
+    return this.sendBinary(bytes, IMAGE_CHUNK_BYTES, 'CLIPBOARD_ACK', (id, digest) =>
+      createImageTransferStartMessage(id, mimeType, bytes.byteLength, digest))
+  }
+
+  async sendFile(filename: string, bytes: Uint8Array): Promise<{ transferId: string; byteLength: number }> {
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) {
+      throw new RangeError('Choose a file between 1 byte and 16 MiB.')
+    }
+    return this.sendBinary(bytes, FILE_CHUNK_BYTES, 'FILE_ACK', (transferId, digest) => {
+      const start: FileTransferStartMessage = {
+        protocolVersion: PROTOCOL_VERSION,
+        kind: 'FILE_TRANSFER_START',
+        transferId,
+        filename,
+        byteLength: bytes.byteLength,
+        chunkCount: Math.ceil(bytes.byteLength / FILE_CHUNK_BYTES),
+        sha256: digest,
+      }
+      if (!parseProtocolMessage(start).ok) throw new Error('The file name is invalid.')
+      return start
+    })
+  }
+
+  private async sendBinary(
+    bytes: Uint8Array,
+    chunkSize: number,
+    ack: 'CLIPBOARD_ACK' | 'FILE_ACK',
+    makeStart: (id: string, digest: string) => ImageTransferStartMessage | FileTransferStartMessage,
+  ): Promise<{ transferId: string; byteLength: number }> {
+    if (this.pending) throw new Error('A transfer is already in progress.')
     const transferId = this.options.createId?.() ?? crypto.randomUUID()
-    const start = createImageTransferStartMessage(
-      transferId,
-      mimeType,
-      bytes.byteLength,
-      await sha256(bytes),
-    )
     const clock = this.options.clock ?? defaultClock
-    const pending: PendingTransfer = {
+    const pending = {
       transferId,
+      ack,
       byteLength: bytes.byteLength,
       timeout: clock.setTimeout(
         () => this.failIfPending(transferId, 'timeout'),
-        this.options.timeoutMs ?? 30_000,
+        this.options.timeoutMs ?? (ack === 'FILE_ACK' ? 180_000 : 30_000),
       ),
     }
     this.pending = pending
 
     try {
+      const start = makeStart(transferId, await sha256(bytes))
+      if (this.pending !== pending) return { transferId, byteLength: bytes.byteLength }
       await this.send(encodeProtocolMessage(start))
       for (let index = 0; index < start.chunkCount; index += 1) {
-        const chunk = bytes.subarray(index * IMAGE_CHUNK_BYTES, (index + 1) * IMAGE_CHUNK_BYTES)
+        if (this.pending !== pending) return { transferId, byteLength: bytes.byteLength }
+        const chunk = bytes.subarray(index * chunkSize, (index + 1) * chunkSize)
         await this.send(encodeProtocolMessage({
           protocolVersion: PROTOCOL_VERSION,
           kind: 'IMAGE_TRANSFER_CHUNK',
@@ -255,15 +289,13 @@ export class ImageTransferSender {
           data: encodeBase64(chunk),
         }))
       }
-      await this.send(encodeProtocolMessage({
-        protocolVersion: PROTOCOL_VERSION,
-        kind: 'IMAGE_TRANSFER_END',
-        transferId,
-      }))
+      if (this.pending === pending) {
+        await this.send(encodeProtocolMessage({ protocolVersion: PROTOCOL_VERSION, kind: 'IMAGE_TRANSFER_END', transferId }))
+      }
       return { transferId, byteLength: bytes.byteLength }
     } catch (error) {
-      clock.clearTimeout(pending.timeout)
-      this.pending = null
+      if (this.pending !== pending) return { transferId, byteLength: bytes.byteLength }
+      this.dispose()
       throw error
     }
   }
@@ -277,7 +309,8 @@ export class ImageTransferSender {
       return true
     }
     const message = decoded.message
-    if (message.kind === 'CLIPBOARD_ACK' && message.transferId === pending.transferId) {
+    if ((message.kind === 'CLIPBOARD_ACK' || message.kind === 'FILE_ACK') &&
+        message.kind === pending.ack && message.transferId === pending.transferId) {
       this.finish(message.byteLength === pending.byteLength
         ? { ok: true, transferId: pending.transferId, byteLength: message.byteLength }
         : { ok: false, transferId: pending.transferId, reason: 'acknowledgement_size_mismatch' })
@@ -435,29 +468,29 @@ export async function handleIncomingTextTransfer(
   }
 }
 
-type IncomingImageHandlers = {
+type IncomingBinaryHandlers = {
   writeImage(mimeType: ImageMimeType, bytes: Uint8Array): Promise<ClipboardWriteResult>
+  saveFile?(filename: string, bytes: Uint8Array, signal: AbortSignal): Promise<ClipboardWriteResult>
   send(message: string): void
   onWriteStart?(): void
   onWriteComplete?(): void
 }
 
-type IncomingImage = {
-  transferId: string
-  mimeType: ImageMimeType
-  byteLength: number
-  chunkCount: number
-  sha256: string
-  chunks: Uint8Array[]
+type IncomingBinary = {
+  start: ImageTransferStartMessage | FileTransferStartMessage
+  bytes: Uint8Array
+  nextIndex: number
   receivedBytes: number
+  completing: boolean
+  abort: AbortController
   timeout: unknown
 }
 
-export class ImageTransferReceiver {
-  private incoming: IncomingImage | null = null
+export class BinaryTransferReceiver {
+  private incoming: IncomingBinary | null = null
 
   constructor(
-    private readonly handlers: IncomingImageHandlers,
+    private readonly handlers: IncomingBinaryHandlers,
     private readonly options: { timeoutMs?: number; clock?: TransferClock } = {},
   ) {}
 
@@ -466,77 +499,85 @@ export class ImageTransferReceiver {
     if (!decoded.ok) return false
     const message = decoded.message
 
-    if (message.kind === 'IMAGE_TRANSFER_START') {
-      this.clear()
+    if (message.kind === 'IMAGE_TRANSFER_START' || message.kind === 'FILE_TRANSFER_START') {
+      if (this.incoming || (message.kind === 'FILE_TRANSFER_START' && !this.handlers.saveFile)) {
+        sendError(this.handlers, 'TRANSFER_FAILED', 'Windows cannot receive this transfer right now.', message.transferId)
+        return true
+      }
       const clock = this.options.clock ?? defaultClock
       this.incoming = {
-        transferId: message.transferId,
-        mimeType: message.mimeType,
-        byteLength: message.byteLength,
-        chunkCount: message.chunkCount,
-        sha256: message.sha256,
-        chunks: [],
+        start: message,
+        bytes: new Uint8Array(message.byteLength),
+        nextIndex: 0,
         receivedBytes: 0,
+        completing: false,
+        abort: new AbortController(),
         timeout: clock.setTimeout(() => {
-          if (this.incoming?.transferId === message.transferId) this.clear()
-        }, this.options.timeoutMs ?? 30_000),
+          if (this.incoming?.start === message) this.reject('The transfer expired.', message.transferId)
+        }, this.options.timeoutMs ?? (message.kind === 'FILE_TRANSFER_START' ? 180_000 : 30_000)),
       }
       return true
     }
 
     const incoming = this.incoming
-    if (!incoming || message.transferId !== incoming.transferId) return false
+    if (message.kind !== 'IMAGE_TRANSFER_CHUNK' && message.kind !== 'IMAGE_TRANSFER_END') return false
+    if (!incoming || message.transferId !== incoming.start.transferId || incoming.completing) return true
+    const { start } = incoming
+    const isFile = start.kind === 'FILE_TRANSFER_START'
 
     if (message.kind === 'IMAGE_TRANSFER_CHUNK') {
       const bytes = decodeBase64(message.data)
-      const expectedLength = Math.min(
-        IMAGE_CHUNK_BYTES,
-        incoming.byteLength - message.index * IMAGE_CHUNK_BYTES,
-      )
+      const chunkSize = isFile ? FILE_CHUNK_BYTES : IMAGE_CHUNK_BYTES
+      const expectedLength = Math.min(chunkSize, start.byteLength - incoming.receivedBytes)
       if (
         !bytes ||
-        message.index !== incoming.chunks.length ||
-        message.index >= incoming.chunkCount ||
-        bytes.byteLength !== expectedLength ||
-        incoming.receivedBytes + bytes.byteLength > incoming.byteLength
+        message.index !== incoming.nextIndex ||
+        message.index >= start.chunkCount ||
+        bytes.byteLength !== expectedLength
       ) {
-        this.reject('Windows rejected an invalid image transfer.', incoming.transferId)
+        this.reject('Windows rejected an invalid transfer chunk.', start.transferId)
         return true
       }
-      incoming.chunks.push(bytes)
+      incoming.bytes.set(bytes, incoming.receivedBytes)
       incoming.receivedBytes += bytes.byteLength
+      incoming.nextIndex += 1
       return true
     }
 
-    if (message.kind !== 'IMAGE_TRANSFER_END') return false
-    if (incoming.chunks.length !== incoming.chunkCount || incoming.receivedBytes !== incoming.byteLength) {
-      this.reject('The image transfer was incomplete.', incoming.transferId)
+    if (incoming.nextIndex !== start.chunkCount || incoming.receivedBytes !== start.byteLength) {
+      this.reject('The transfer was incomplete.', start.transferId)
       return true
     }
 
-    const bytes = new Uint8Array(incoming.byteLength)
-    let offset = 0
-    for (const chunk of incoming.chunks) {
-      bytes.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    const digest = await sha256(bytes)
-    if (digest !== incoming.sha256) {
-      this.reject('The image failed its integrity check.', incoming.transferId)
+    incoming.completing = true
+    const digest = await sha256(incoming.bytes).catch(() => null)
+    if (this.incoming !== incoming) return true
+    if (digest !== start.sha256) {
+      this.reject('The transfer failed its integrity check.', start.transferId)
       return true
     }
 
-    this.handlers.onWriteStart?.()
-    const result = await this.handlers.writeImage(incoming.mimeType, bytes).catch(() => null)
-    if (!result?.ok || result.byteLength !== incoming.byteLength) {
-      this.reject('Windows could not update its clipboard.', incoming.transferId, 'CLIPBOARD_WRITE_FAILED')
+    if (!isFile) this.handlers.onWriteStart?.()
+    const result = await Promise.resolve().then(() => isFile
+      ? this.handlers.saveFile?.(start.filename, incoming.bytes, incoming.abort.signal)
+      : this.handlers.writeImage(start.mimeType, incoming.bytes)).catch(() => null)
+    if (this.incoming !== incoming) return true
+    if (!result?.ok || result.byteLength !== start.byteLength) {
+      const error = isFile
+        ? (!result?.ok && result?.error.message || 'Windows could not save the file.')
+        : 'Windows could not update its clipboard.'
+      this.reject(error, start.transferId, isFile ? 'TRANSFER_FAILED' : 'CLIPBOARD_WRITE_FAILED')
       return true
     }
-    const transferId = incoming.transferId
-    const byteLength = incoming.byteLength
+    const { transferId, byteLength } = start
     this.clear()
-    sendMessage({ protocolVersion: PROTOCOL_VERSION, kind: 'CLIPBOARD_ACK', transferId, byteLength }, this.handlers.send)
-    this.handlers.onWriteComplete?.()
+    sendMessage({
+      protocolVersion: PROTOCOL_VERSION,
+      kind: isFile ? 'FILE_ACK' : 'CLIPBOARD_ACK',
+      transferId,
+      byteLength,
+    }, this.handlers.send)
+    if (!isFile) this.handlers.onWriteComplete?.()
     return true
   }
 
@@ -554,7 +595,10 @@ export class ImageTransferReceiver {
   }
 
   private clear(): void {
-    if (this.incoming) (this.options.clock ?? defaultClock).clearTimeout(this.incoming.timeout)
+    const incoming = this.incoming
     this.incoming = null
+    if (!incoming) return
+    ;(this.options.clock ?? defaultClock).clearTimeout(incoming.timeout)
+    incoming.abort.abort()
   }
 }

@@ -28,6 +28,7 @@ This is an unsigned alpha. Windows may show a publisher warning. [Release notes 
 | Feature | Availability |
 | --- | --- |
 | Send text, links, and JPEG or PNG images to the Windows clipboard | Available |
+| Save selected JPEG, PNG, HEIC, or HEIF files to Windows | In development |
 | See registered PCs and whether they are online | Available |
 | Reconnect and receive confirmation after a clipboard write | Available |
 | Run the Windows receiver in the tray and launch it at sign-in | Available |
@@ -53,7 +54,8 @@ Connections can fail on restrictive networks because TURN relay fallback has not
 | [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | Available | Windows x64 installer on GitHub Releases. Broader testing and signing are planned. |
 | Faster sharing and connection | Planned | Automatic connection and an iPhone Shortcut |
 | More account and network options | Planned | Email/password, account-less pairing, local-only mode, and encrypted relay fallback |
-| Original files and mobile app | Planned | Preserve original file formats and build a dedicated mobile client |
+| Original photo files | In progress | Save the browser-selected file byte for byte, starting with JPEG, PNG, and HEIC/HEIF |
+| Dedicated mobile app | Planned | Native sharing and broader access to original files |
 
 For implementation details, see the [protocol](docs/protocol.md), [architecture decisions](docs/decisions), and [developer setup](docs/getting-started.md).
 

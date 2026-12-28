@@ -77,13 +77,14 @@ original filename or file encoding.
 
 ### Original-file delivery
 
-Original files, including future PDF support, are a separate capability. A
-file transfer will use a randomized per-transfer staging path under Electron's
-temporary directory, a partial-file suffix, strict size and quota limits,
-filename/path sanitization, exact byte counts, and SHA-256 verification before
-atomic completion.
+The first file transfer supports one photo up to 16 MiB. The receiver holds
+it in memory and checks its byte count and SHA-256 before offering Save As.
+The Electron main process validates the suggested filename and writes to a
+staging directory beside the selected destination before renaming
+the completed file. If Copyrade is killed mid-write, a `.copyrade-*` directory
+may remain in that destination folder.
 
-The first file milestone will prefer an explicit user-selected save location.
+Larger transfers and PDF support will need separate limits and cleanup.
 If Copyrade later places files on the Windows clipboard, it will use a
 `text/uri-list` file representation. Because that clipboard entry references a
 path rather than owning the file bytes, Copyrade must retain the staged file

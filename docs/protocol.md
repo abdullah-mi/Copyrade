@@ -84,6 +84,15 @@ Receiving a DataChannel message is not enough to generate an ACK. The transfer
 ID and byte length allow the sender to match the acknowledgement to its pending
 operation.
 
+## Photo file transfer
+
+`FILE_TRANSFER_START` carries the filename, exact byte length, chunk count,
+and lowercase SHA-256 digest. The sender reuses the existing binary chunk
+and end messages with 45 KiB chunks. One file up to 16 MiB is held in memory
+while Windows verifies the bytes and waits for the user to save it. Windows
+sends `FILE_ACK` with the transfer ID and byte length after the file is saved.
+The receiver discards pending bytes on disconnect or timeout.
+
 ## `ERROR`
 
 The receiver may report an explicit failure without returning clipboard data.
@@ -110,6 +119,5 @@ transfer.
 
 ## Deferred extensions
 
-Original files, multiple representations, explicit cancellation messages, and
-replay handling remain deferred. Disconnects and timeouts clear the current
-in-memory image transfer.
+Multiple representations, explicit cancellation messages, and replay handling
+remain deferred. Disconnects and timeouts clear in-memory binary transfers.

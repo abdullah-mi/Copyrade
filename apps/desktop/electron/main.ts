@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   ClipboardItem,
   clipboard,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -11,6 +12,7 @@ import {
 } from 'electron'
 import type { IpcMainInvokeEvent, WebFrameMain } from 'electron'
 import { join } from 'node:path'
+import { savePhotoFile, validatePhotoFile } from './photo-file.js'
 import { pathToFileURL } from 'node:url'
 import {
   clipboardWriteFailure,
@@ -25,6 +27,7 @@ import { shouldHideWindowOnClose } from './window-lifecycle.js'
 
 const CLIPBOARD_WRITE_CHANNEL = 'clipboard:write-text'
 const CLIPBOARD_WRITE_IMAGE_CHANNEL = 'clipboard:write-image'
+const FILE_SAVE_CHANNEL = 'file:save-photo'
 const DEVICE_STATUS_CHANNEL = 'device:status'
 const DEVICE_ENROLL_START_CHANNEL = 'device:enroll-start'
 const DEVICE_ENROLL_POLL_CHANNEL = 'device:enroll-poll'
@@ -40,6 +43,7 @@ const TRAY_ICON_PATH = join(__dirname, '..', 'assets', 'copyrade-tray.png')
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+let savingPhoto = false
 const deviceEnrollment = new DeviceEnrollmentManager()
 
 function rendererEntryPath(): string {
@@ -218,6 +222,32 @@ async function createTray(): Promise<void> {
 
 ipcMain.handle(CLIPBOARD_WRITE_CHANNEL, writeClipboardText)
 ipcMain.handle(CLIPBOARD_WRITE_IMAGE_CHANNEL, writeClipboardImage)
+ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknown) => {
+  const window = mainWindow
+  if (!window || !isTrustedSender(event.senderFrame)) {
+    return clipboardWriteFailure('UNTRUSTED_SENDER', 'The save request was not trusted.')
+  }
+  const file = validatePhotoFile(filename, bytes)
+  if (!file.ok) return file
+  if (savingPhoto) return clipboardWriteFailure('WRITE_FAILED', 'A photo save is already open.')
+
+  savingPhoto = true
+  try {
+    const destination = await dialog.showSaveDialog(window, {
+      title: 'Save received photo',
+      defaultPath: join(app.getPath('downloads'), file.filename),
+    })
+    if (destination.canceled || !destination.filePath) {
+      return clipboardWriteFailure('WRITE_FAILED', 'The file was not saved.')
+    }
+    await savePhotoFile(destination.filePath, file.bytes)
+    return { ok: true, byteLength: file.bytes.byteLength }
+  } catch {
+    return clipboardWriteFailure('WRITE_FAILED', 'Windows could not save the file.')
+  } finally {
+    savingPhoto = false
+  }
+})
 ipcMain.handle(DEVICE_STATUS_CHANNEL, (event) => {
   if (!isTrustedSender(event.senderFrame)) {
     return { enrolled: false, error: 'The device request was not trusted.' }

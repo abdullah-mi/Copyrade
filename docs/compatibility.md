@@ -25,9 +25,12 @@ running Safari on iOS 26.4.1 and the Electron receiver on Windows. This includes
 - automatic connection requests to a selected PC;
 - text and URL delivery to the native Windows clipboard;
 - delivery acknowledgement, disconnect, and explicit reconnect;
-- recovery after returning to Safari from the background;
+- opt-in auto-reconnect after returning to Safari, with manual Disconnect
+  respected across app switches;
 - acquisition and Windows clipboard delivery of Safari PNG/JPEG images and
   Photos-derived JPEG representations;
+- byte-for-byte HEIC transfer from iPhone Files to a Windows file in the
+  source build, verified against the original with SHA-256;
 - Windows close-to-tray, restore, explicit quit, and second-launch behavior.
 - Opt-in Windows launch-at-login registration, hidden startup after restart,
   removal, and single-instance behavior from a source build.
@@ -40,8 +43,10 @@ versions, and network configurations.
 
 - Safari requires a user action and may show its native **Paste** callout before
   sharing clipboard content with the web app.
-- Backgrounding Safari can close the active connection. Copyrade can reconnect
-  after the page becomes active again.
+- Backgrounding Safari can close the active connection. With **Auto-connect**
+  enabled and one Windows receiver online, Copyrade can retry when the page
+  becomes active again. Press **Connect** if a transfer is waiting or you
+  previously chose **Disconnect**.
 - There is no TURN relay yet, so restrictive firewalls or NAT configurations
   may prevent a direct connection.
 - Safari may provide a transcoded JPEG when an image is copied from Photos, even
@@ -49,8 +54,9 @@ versions, and network configurations.
 - Some Safari copy actions expose only text or the image URL rather than image
   bytes. Copyrade transfers the representation Safari provides; **Choose
   image** is the fallback when image bytes are required.
-- Original-file transfer, Android coverage, and the packaged Windows
-  application are still in development.
+- For photo file transfer in the source build, use **Browse** to select a
+  file from iPhone Files. Selecting from the photo library may supply a JPEG
+  copy. Coverage for other photo formats and Android is in progress.
 
 ## Help and bug reports
 

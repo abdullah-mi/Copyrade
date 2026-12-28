@@ -60,6 +60,10 @@ input {
   font-weight: 400;
 }
 
+.received-filename {
+  overflow-wrap: anywhere;
+}
+
 .startup-setting input {
   width: auto;
   min-height: auto;
