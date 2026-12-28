@@ -6,8 +6,8 @@ text and image transfers, writes them to the native Windows clipboard, and
 returns a matching acknowledgement.
 
 The [Windows x64 alpha installer](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3)
-is available on GitHub Releases. Use the steps below to build the receiver
-from source.
+is available on GitHub Releases. See the [Windows desktop guide](../../docs/getting-started.md#windows-desktop-app)
+to install, update, uninstall, or reset it.
 
 ## Run from source
 
@@ -78,4 +78,4 @@ Windows app-data directory from the source-run receiver, so approve the PC in
 the browser once for this internal build. Then test online presence, text and
 image transfers, close-to-tray behavior, and the installed startup toggle.
 Finally, uninstall it from Windows Settings and check that the source checkout
-still runs. This test has not yet been completed on a clean Windows account.
+still runs.
