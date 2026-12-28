@@ -32,8 +32,8 @@ not implement clipboard-content analytics or logging.
 - OAuth access, refresh, and ID tokens are encrypted before D1 storage and are
   not exposed to the browser after server exchange.
 - Browser sessions use secure, HTTP-only cookies backed by D1 session records.
-  The current configuration uses a seven-day rolling lifetime and refreshes an
-  active session after one day. Sign-out revokes the server-side session.
+  An unexpired session gets a new 30-day lifetime when used at least one day
+  after its last refresh. Sign-out revokes the server-side session.
 - Authentication and enrollment endpoints use D1-backed rate limits rather
   than process-local counters.
 
