@@ -1,10 +1,44 @@
-# Developer getting started
+# Getting started with Copyrade
 
-The [Windows x64 alpha installer](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3)
-is available on GitHub Releases. This guide covers building and testing
-Copyrade from source.
+## Windows desktop app
 
-## Requirements
+### Install or update
+
+Download the Windows x64 Setup.exe from
+[GitHub Releases](https://github.com/abdullah-mi/Copyrade/releases). Run it,
+open Copyrade from Start, and choose **Register this PC**. Sign in and approve
+the PC in your browser. The alpha installer is unsigned, so Windows may show
+a publisher warning.
+
+To update, choose **Quit Copyrade** from the tray menu and run the newer
+installer from the same Windows account. Install over the existing copy to
+keep the PC registered. Check GitHub Releases for updates and install them
+manually.
+
+### Uninstall or remove a PC
+
+Quit Copyrade from the tray, then go to **Settings → Apps → Installed apps**
+and uninstall **Copyrade**. Uninstall removes the app and its launch-at-sign-in
+entry. Windows can retain local app data, and your PC may still appear in
+your Copyrade account.
+
+If you’re retiring the PC, open the
+[Copyrade web app](https://copyrade-staging.abdullahijaz-m.workers.dev) and
+select **Remove** next to that PC under **Registered devices**. This revokes
+its access, even if you’ve already uninstalled the app.
+
+### Reset the desktop app
+
+1. Select **Remove** for the PC under **Registered devices** in the web app.
+2. Quit Copyrade from the Windows tray. In File Explorer, open `%APPDATA%`
+   and rename the `Copyrade` folder to `Copyrade.backup` if it exists. This
+   sets aside the old local settings and encrypted device credential.
+3. Open Copyrade from Start and choose **Register this PC** again. Once the
+   new registration works, you can delete the backup folder.
+
+## Build from source
+
+### Requirements
 
 - Windows for the Electron receiver;
 - Git;
@@ -15,7 +49,7 @@ Copyrade from source.
 
 Run every command below from the repository root unless stated otherwise.
 
-## Recommended: hosted account flow
+### Hosted account flow
 
 This is the closest available path to the intended product experience. It uses
 the hosted Cloudflare control plane, Google or GitHub sign-in, an account-bound
@@ -44,10 +78,6 @@ The desktop app defaults to the hosted control plane. To enroll it:
 Safari requires a user action to read clipboard content and may display its
 native **Paste** callout. Backgrounding Safari can close the WebRTC connection;
 request a new connection after returning to the page.
-
-The desktop alpha installer is unsigned. For future versions, check
-[GitHub Releases](https://github.com/abdullah-mi/Copyrade/releases).
-Compatibility testing is ongoing.
 
 ## Local unauthenticated connection diagnostic
 

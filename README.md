@@ -21,7 +21,7 @@ Copyrade sends text, links, and images from your phone's browser to the clipboar
 2. Open Copyrade from Start and choose **Register this PC**. Sign in with Google or GitHub and approve the PC.
 3. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, sign in to the same account, and connect to your PC.
 
-This is an unsigned alpha. Windows may show a publisher warning. [Release notes and checksum](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3) · [Build from source and troubleshoot](docs/getting-started.md)
+This is an unsigned alpha. Windows may show a publisher warning. [Release notes and checksum](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3) · [Update, uninstall, or reset](docs/getting-started.md#windows-desktop-app) · [Build from source](docs/getting-started.md#build-from-source)
 
 ## Features
 
