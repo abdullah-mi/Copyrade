@@ -9,7 +9,8 @@ import {
 } from 'react'
 import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
 import {
-  ImageTransferSender,
+  BinaryTransferSender,
+  MAX_FILE_BYTES,
   TextTransferSender,
   type OutgoingTransferResult,
 } from '@copyrade/transfer'
@@ -127,7 +128,9 @@ function App() {
     'Connect to a Windows device.',
   )
   const transferSender = useRef<TextTransferSender | null>(null)
-  const imageTransferSender = useRef<ImageTransferSender | null>(null)
+  const imageTransferSender = useRef<BinaryTransferSender | null>(null)
+  const fileTransferSender = useRef<BinaryTransferSender | null>(null)
+  const fileConnectionGeneration = useRef(0)
   const textSource = useRef<TextSource>('manual')
   const transferInFlight = useRef(false)
   const activeTransferText = useRef('')
@@ -136,7 +139,8 @@ function App() {
   const clipboardImage = useRef<Blob | null>(null)
   const pendingImage = useRef<Blob | null>(null)
   const connectionRequest = useRef<AbortController | null>(null)
-  const hasTriedConnection = useRef(false)
+  const attemptedConnectionThisVisit = useRef(false)
+  const autoConnectPaused = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function clearPasteRequestTimer() {
@@ -410,7 +414,7 @@ function App() {
       (message) => connection.sendData(message),
       handleTransferResult,
     )
-    const imageSender = new ImageTransferSender(
+    const imageSender = new BinaryTransferSender(
       (message) => connection.sendDataWithBackpressure(message),
       (result) => {
         transferInFlight.current = false
@@ -429,19 +433,30 @@ function App() {
         }
       },
     )
+    const fileSender = new BinaryTransferSender(
+      (message) => connection.sendDataWithBackpressure(message),
+      (result) => {
+        transferInFlight.current = false
+        setTransferStatus(result.ok ? 'success' : 'error')
+        setTransferMessage(result.ok ? 'File saved on Windows.' : result.remoteMessage ?? 'The file transfer did not complete.')
+      },
+    )
     transferSender.current = sender
     imageTransferSender.current = imageSender
+    fileTransferSender.current = fileSender
     const unsubscribeState = connection.subscribe((state) => {
       setConnectionState(state)
       setConnectionError(connection.error ?? '')
       if (state === 'disconnected' || state === 'failed') setActiveDeviceId(null)
       if (state !== 'connected') {
+        fileConnectionGeneration.current += 1
         sender.connectionClosed()
         imageSender.connectionClosed()
+        fileSender.connectionClosed()
       }
     })
     const unsubscribeMessages = connection.subscribeMessages((raw) => {
-      if (!sender.handleMessage(raw)) imageSender.handleMessage(raw)
+      if (!sender.handleMessage(raw) && !imageSender.handleMessage(raw)) fileSender.handleMessage(raw)
     })
 
     return () => {
@@ -449,8 +464,10 @@ function App() {
       unsubscribeMessages()
       sender.dispose()
       imageSender.dispose()
+      fileSender.dispose()
       if (transferSender.current === sender) transferSender.current = null
       if (imageTransferSender.current === imageSender) imageTransferSender.current = null
+      if (fileTransferSender.current === fileSender) fileTransferSender.current = null
     }
   }, [sendImage, sendText])
 
@@ -474,7 +491,8 @@ function App() {
 
     const request = new AbortController()
     connectionRequest.current = request
-    hasTriedConnection.current = true
+    autoConnectPaused.current = false
+    attemptedConnectionThisVisit.current = true
     setIsRequestingConnection(true)
     setConnectionError('')
     setActiveDeviceId(deviceId)
@@ -517,30 +535,44 @@ function App() {
     }
   }, [])
 
-  const onlineDevices = devices.filter((device) => device.online)
-  const autoConnectDeviceId = onlineDevices.length === 1 ? onlineDevices[0].id : null
   const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
 
   useEffect(() => {
-    if (!session || authStatus !== 'idle' || !autoConnect || !autoConnectDeviceId ||
-        isEnrollmentPage || connectionState !== 'disconnected' || isRequestingConnection) return
+    if (!session || authStatus !== 'idle' || isEnrollmentPage) return
 
-    function tryAutoConnect() {
-      if (document.visibilityState !== 'visible' || hasTriedConnection.current) return
-      if (clipboardText || clipboardImage.current) return
-      if (autoConnectDeviceId) void handleConnect(autoConnectDeviceId)
+    function refreshOnReturn() {
+      if (document.visibilityState !== 'visible') return
+      attemptedConnectionThisVisit.current = false
+      void refreshDevices().catch(() => undefined)
     }
 
-    const timer = setTimeout(tryAutoConnect, 0)
-    document.addEventListener('visibilitychange', tryAutoConnect)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', tryAutoConnect)
-    }
-  }, [session, authStatus, autoConnect, autoConnectDeviceId, isEnrollmentPage,
-    connectionState, isRequestingConnection, clipboardText, handleConnect])
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn)
+  }, [session, authStatus, isEnrollmentPage, refreshDevices])
+
+  useEffect(() => {
+    if (!session || authStatus !== 'idle' || !autoConnect || isEnrollmentPage ||
+        (connectionState !== 'disconnected' && connectionState !== 'failed') ||
+        isRequestingConnection) return
+
+    const online = devices.filter((device) => device.online)
+    if (online.length !== 1) return
+    const deviceId = online[0].id
+    const timer = setTimeout(() => {
+      if (document.visibilityState !== 'visible' || attemptedConnectionThisVisit.current ||
+          autoConnectPaused.current || transferInFlight.current || pendingImage.current ||
+          (clipboardText && clipboardText !== lastSentText.current)) return
+      void handleConnect(deviceId)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [session, authStatus, autoConnect, devices, isEnrollmentPage, connectionState,
+    isRequestingConnection, clipboardText, handleConnect])
 
   function handleAutoConnectChange(enabled: boolean) {
+    if (enabled) {
+      autoConnectPaused.current = false
+      attemptedConnectionThisVisit.current = false
+    }
     setAutoConnect(enabled)
     try {
       localStorage.setItem(AUTO_CONNECT_STORAGE_KEY, String(enabled))
@@ -550,7 +582,7 @@ function App() {
   }
 
   function disconnectFromDevice() {
-    hasTriedConnection.current = true
+    autoConnectPaused.current = true
     connectionRequest.current?.abort()
     connectionRequest.current = null
     setIsRequestingConnection(false)
@@ -665,6 +697,36 @@ function App() {
       clipboardImage.current = null
       setStatus('error')
       setStatusMessage('Could not read the selected image.')
+    }
+  }
+
+  async function handleFileSelection(event: ReactChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    const sender = fileTransferSender.current
+    if (!file || !sender || transferInFlight.current) return
+
+    if (!/\.(?:png|jpe?g|heic|heif)$/i.test(file.name) || file.size === 0 || file.size > MAX_FILE_BYTES) {
+      setTransferStatus('error')
+      setTransferMessage('Choose a JPEG, PNG, HEIC, or HEIF file up to 16 MiB.')
+      return
+    }
+    if (connection.state !== 'connected') return
+
+    transferInFlight.current = true
+    setTransferStatus('sending')
+    setTransferMessage('Sending file…')
+    const generation = fileConnectionGeneration.current
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      if (generation !== fileConnectionGeneration.current) throw new Error('The connection changed.')
+      await sender.sendFile(file.name, bytes)
+      setTransferMessage((current) => current === 'Sending file…' ? 'Save the file in Copyrade Desktop.' : current)
+    } catch {
+      transferInFlight.current = false
+      setTransferStatus('error')
+      setTransferMessage('Could not send the selected file.')
     }
   }
 
@@ -1021,6 +1083,16 @@ function App() {
           >
             Paste
           </div>
+
+          <label className="file-picker secondary-button">
+            Send file
+            <input
+              type="file"
+              aria-label="Send photo file"
+              disabled={connectionState !== 'connected' || transferStatus === 'sending'}
+              onChange={(event) => void handleFileSelection(event)}
+            />
+          </label>
 
           <button
             type="button"

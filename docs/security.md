@@ -86,18 +86,16 @@ Focused tests cover protocol validation, transfer/ACK ordering, enrollment,
 ticket validation, account coordination, and key API boundaries. Manual device
 and network checks are tracked in [`compatibility.md`](compatibility.md).
 
+## Photo file delivery
+
+Photo files travel over the DataChannel. The receiver checks the byte count
+and SHA-256 before offering a save, keeps one pending file up to 16 MiB in
+memory, and validates the suggested filename before opening Save As. The
+receiver writes to the chosen destination and never opens the file automatically.
+
 ## Planned controls
 
-These safeguards describe future features and must not be presented as shipped.
-
-### Original-file and PDF delivery
-
-- Treat original files as a separate capability from image clipboard data.
-- Use randomized application-owned temporary paths, partial-file suffixes,
-  exact size/hash validation, per-file and total quotas, atomic completion,
-  expiry, and startup cleanup.
-- Treat filenames as untrusted display metadata, require an explicit destination
-  or documented clipboard-file lifetime, and never auto-open received files.
+Larger files and PDF support will need separate storage quotas and cleanup.
 
 ### Distribution and operations
 

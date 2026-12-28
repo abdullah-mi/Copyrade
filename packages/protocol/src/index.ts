@@ -2,7 +2,9 @@ export const PROTOCOL_VERSION = 1 as const
 export const TEXT_MIME_TYPE = 'text/plain' as const
 export const MAX_TEXT_BYTES = 1024 * 1024
 export const MAX_IMAGE_BYTES = 16 * 1024 * 1024
+export const MAX_FILE_BYTES = 16 * 1024 * 1024
 export const IMAGE_CHUNK_BYTES = 48 * 1024
+export const FILE_CHUNK_BYTES = 45 * 1024
 export const MAX_SERIALIZED_MESSAGE_BYTES = MAX_TEXT_BYTES + 4096
 export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg'] as const
 export type ImageMimeType = (typeof IMAGE_MIME_TYPES)[number]
@@ -42,6 +44,13 @@ export type ImageTransferStartMessage = {
   sha256: string
 }
 
+export type FileTransferStartMessage = Omit<ImageTransferStartMessage, 'kind' | 'mimeType'> & {
+  kind: 'FILE_TRANSFER_START'
+  filename: string
+}
+
+type FileAckMessage = Omit<ClipboardAckMessage, 'kind'> & { kind: 'FILE_ACK' }
+
 export type ImageTransferChunkMessage = {
   protocolVersion: typeof PROTOCOL_VERSION
   kind: 'IMAGE_TRANSFER_CHUNK'
@@ -76,6 +85,8 @@ export type ProtocolMessage =
   | ImageTransferStartMessage
   | ImageTransferChunkMessage
   | ImageTransferEndMessage
+  | FileTransferStartMessage
+  | FileAckMessage
   | ErrorMessage
 
 export type ProtocolDecodeErrorCode =
@@ -121,29 +132,33 @@ function isValidByteLength(value: unknown): value is number {
   )
 }
 
-function isValidImageByteLength(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= MAX_IMAGE_BYTES
+function isValidBinaryByteLength(value: unknown, max: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= max
 }
 
 function isImageMimeType(value: unknown): value is ImageMimeType {
   return typeof value === 'string' && IMAGE_MIME_TYPES.includes(value as ImageMimeType)
 }
 
-function parseImageTransferStart(value: Record<string, unknown>): ProtocolDecodeResult {
+function parseBinaryTransferStart(value: Record<string, unknown>): ProtocolDecodeResult {
+  const isFile = value.kind === 'FILE_TRANSFER_START'
+  const metadataKey = isFile ? 'filename' : 'mimeType'
   if (
-    !hasOnlyKeys(value, ['protocolVersion', 'kind', 'transferId', 'mimeType', 'byteLength', 'chunkCount', 'sha256']) ||
+    !hasOnlyKeys(value, ['protocolVersion', 'kind', 'transferId', metadataKey, 'byteLength', 'chunkCount', 'sha256']) ||
     !isTransferId(value.transferId) ||
-    !isImageMimeType(value.mimeType) ||
-    !isValidImageByteLength(value.byteLength) ||
+    (isFile
+      ? typeof value.filename !== 'string' || value.filename.length === 0 || value.filename.length > 255
+      : !isImageMimeType(value.mimeType)) ||
+    !isValidBinaryByteLength(value.byteLength, isFile ? MAX_FILE_BYTES : MAX_IMAGE_BYTES) ||
     typeof value.chunkCount !== 'number' ||
     !Number.isSafeInteger(value.chunkCount) ||
-    value.chunkCount !== Math.ceil(value.byteLength / IMAGE_CHUNK_BYTES) ||
+    value.chunkCount !== Math.ceil(value.byteLength / (isFile ? FILE_CHUNK_BYTES : IMAGE_CHUNK_BYTES)) ||
     typeof value.sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(value.sha256)
   ) {
-    return decodeFailure('INVALID_MESSAGE', 'Invalid image transfer start.')
+    return decodeFailure('INVALID_MESSAGE', 'Invalid binary transfer start.')
   }
-  return { ok: true, message: value as ImageTransferStartMessage }
+  return { ok: true, message: value as ImageTransferStartMessage | FileTransferStartMessage }
 }
 
 function parseImageTransferChunk(value: Record<string, unknown>): ProtocolDecodeResult {
@@ -229,12 +244,12 @@ function parseClipboardAck(value: Record<string, unknown>): ProtocolDecodeResult
       'byteLength',
     ]) ||
     !isTransferId(value.transferId) ||
-    !isValidByteLength(value.byteLength)
+    !isValidBinaryByteLength(value.byteLength, value.kind === 'FILE_ACK' ? MAX_FILE_BYTES : MAX_IMAGE_BYTES)
   ) {
     return decodeFailure('INVALID_MESSAGE', 'Invalid clipboard acknowledgement.')
   }
 
-  return { ok: true, message: value as ClipboardAckMessage }
+  return { ok: true, message: value as ClipboardAckMessage | FileAckMessage }
 }
 
 function parseError(value: Record<string, unknown>): ProtocolDecodeResult {
@@ -279,9 +294,11 @@ export function parseProtocolMessage(value: unknown): ProtocolDecodeResult {
     case 'CLIPBOARD_TRANSFER':
       return parseClipboardTransfer(value)
     case 'CLIPBOARD_ACK':
+    case 'FILE_ACK':
       return parseClipboardAck(value)
     case 'IMAGE_TRANSFER_START':
-      return parseImageTransferStart(value)
+    case 'FILE_TRANSFER_START':
+      return parseBinaryTransferStart(value)
     case 'IMAGE_TRANSFER_CHUNK':
       return parseImageTransferChunk(value)
     case 'IMAGE_TRANSFER_END':

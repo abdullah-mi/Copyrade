@@ -20,7 +20,7 @@ flowchart LR
     Worker <--> D1
     Phone <-->|authenticated WebSocket| DO
     PC <-->|authenticated WebSocket| DO
-    Phone <-->|encrypted WebRTC DataChannel<br/>text and image payloads| PC
+    Phone <-->|encrypted WebRTC DataChannel<br/>clipboard and photo file payloads| PC
 ```
 
 Cloudflare is the control plane; WebRTC is the clipboard data plane:
@@ -32,8 +32,8 @@ Cloudflare is the control plane; WebRTC is the clipboard data plane:
   revocation, and abuse-prevention records. Clipboard payloads are not stored.
 - **Durable Objects** coordinate account-scoped device presence and transient
   WebRTC signaling over WebSockets. They do not carry clipboard payloads.
-- **WebRTC DataChannel** carries text and chunked JPEG/PNG representations
-  between the phone and Windows receiver.
+- **WebRTC DataChannel** carries text, chunked clipboard images, and selected
+  photo files between the phone and Windows receiver.
 
 The staging deployment is
 [`copyrade-staging.abdullahijaz-m.workers.dev`](https://copyrade-staging.abdullahijaz-m.workers.dev).
@@ -149,9 +149,9 @@ is currently no public Windows build.
 
 ### Original files
 
-Original-file and PDF delivery is separate from the image clipboard. It will
-require exact-byte integrity, sanitized filenames, size/quota limits, explicit
-ownership, and temporary-file cleanup. See
+The source build can save selected JPEG, PNG, HEIC, and HEIF files up to
+16 MiB. Windows checks the received bytes and waits for the user to choose a
+destination. The saved file preserves the bytes the browser supplied. See
 [ADR 0006](decisions/0006-desktop-storage-and-distribution.md).
 
 ### Network reliability

@@ -170,6 +170,7 @@ export class DevelopmentConnection {
         if (channel.bufferedAmount <= DATA_BUFFER_LOW_WATER_MARK) onLow()
       })
     }
+    if (this.channel !== channel) throw new Error('The peer connection changed during transfer.')
     this.sendData(message)
   }
 

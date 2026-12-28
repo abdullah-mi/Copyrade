@@ -201,6 +201,21 @@ button:disabled {
   clip-path: inset(50%);
 }
 
+.file-picker:has(input:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.photo-check-result dt {
+  margin-top: 0.75rem;
+  font-weight: 700;
+}
+
+.photo-check-result dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .preview {
   min-height: 9rem;
   padding: 1rem;

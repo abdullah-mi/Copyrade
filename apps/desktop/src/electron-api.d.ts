@@ -14,6 +14,9 @@ type ClipboardWriteResult =
     }
 
 interface CopyradeDesktopApi {
+  files: {
+    savePhoto(filename: string, bytes: Uint8Array): Promise<ClipboardWriteResult>
+  }
   clipboard: {
     writeText(text: string): Promise<ClipboardWriteResult>
     writeImage(
