@@ -96,7 +96,8 @@ function getImageDimensions(blob: Blob): Promise<{ width: number; height: number
 
 function App() {
   const [session, setSession] = useState<AuthSession | null>(null)
-  const [isSessionPending, setIsSessionPending] = useState(true)
+  const [sessionCheck, setSessionCheck] = useState<'pending' | 'ready' | 'failed'>('pending')
+  const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0)
   const [authStatus, setAuthStatus] = useState<AuthStatus>('idle')
   const [authMessage, setAuthMessage] = useState(getAuthCallbackMessage)
   const [devices, setDevices] = useState<RegisteredDevice[]>([])
@@ -215,29 +216,21 @@ function App() {
       .then((result) => {
         if (disposed) return
         if (result.error) {
-          setAuthMessage((message) =>
-            message || 'Copyrade could not check the current session.',
-          )
+          setSessionCheck('failed')
           return
         }
 
         setSession(result.data)
+        setSessionCheck('ready')
       })
       .catch(() => {
-        if (!disposed) {
-          setAuthMessage((message) =>
-            message || 'Copyrade could not check the current session.',
-          )
-        }
-      })
-      .finally(() => {
-        if (!disposed) setIsSessionPending(false)
+        if (!disposed) setSessionCheck('failed')
       })
 
     return () => {
       disposed = true
     }
-  }, [])
+  }, [sessionCheckAttempt])
 
   useEffect(() => {
     const url = new URL(location.href)
@@ -249,7 +242,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (isSessionPending) return
+    if (sessionCheck !== 'ready') return
 
     const destination = session ? '/app' : '/login'
     if (location.pathname !== destination) {
@@ -257,7 +250,7 @@ function App() {
       url.pathname = destination
       history.replaceState(history.state, '', url)
     }
-  }, [isSessionPending, session])
+  }, [sessionCheck, session])
 
   useEffect(() => {
     if (!session) return
@@ -762,14 +755,30 @@ function App() {
     }
   }
 
-  if (isSessionPending) {
+  if (sessionCheck !== 'ready') {
     return (
       <main className="app-shell">
         <section className="clipboard-card" aria-labelledby="page-title">
           <header>
             <h1 id="page-title">Copyrade</h1>
           </header>
-          <p role="status">Checking sign-in status...</p>
+          {sessionCheck === 'pending' ? (
+            <p role="status">Checking sign-in status...</p>
+          ) : (
+            <>
+              <p role="alert">Copyrade could not check whether you’re signed in.</p>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setSessionCheck('pending')
+                  setSessionCheckAttempt((attempt) => attempt + 1)
+                }}
+              >
+                Try again
+              </button>
+            </>
+          )}
         </section>
       </main>
     )

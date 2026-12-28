@@ -74,8 +74,8 @@ the same verified email; providers are deliberately not placed on Better Auth's
 verification-bypassing trusted-provider list.
 
 Browser sessions use Better Auth's server-side D1 session records and secure,
-HTTP-only session cookie. The session has a seven-day rolling lifetime and is
-refreshed after one day of activity; signing out revokes it immediately.
+HTTP-only session cookie. An unexpired session gets a new 30-day lifetime
+when used at least one day after its last refresh. Signing out revokes it.
 
 Device enrollment uses a ten-minute browser approval flow. D1 stores keyed
 hashes of the visible approval code, the desktop-only exchange code, and the
