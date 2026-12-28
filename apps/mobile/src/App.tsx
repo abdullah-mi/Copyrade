@@ -27,6 +27,7 @@ type TextSource = 'clipboard' | 'manual'
 
 const MANUAL_SEND_DELAY_MS = 1_000
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
+const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -105,6 +106,14 @@ function App() {
   const [enrollmentReview, setEnrollmentReview] = useState<EnrollmentReview | null>(null)
   const [enrollmentMessage, setEnrollmentMessage] = useState('')
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
+  const [isRequestingConnection, setIsRequestingConnection] = useState(false)
+  const [autoConnect, setAutoConnect] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_CONNECT_STORAGE_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
   const [connectionError, setConnectionError] = useState('')
   const [clipboardText, setClipboardText] = useState('')
@@ -126,6 +135,8 @@ function App() {
   const lastSentText = useRef('')
   const clipboardImage = useRef<Blob | null>(null)
   const pendingImage = useRef<Blob | null>(null)
+  const connectionRequest = useRef<AbortController | null>(null)
+  const hasTriedConnection = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function clearPasteRequestTimer() {
@@ -457,7 +468,14 @@ function App() {
     return () => clearTimeout(timer)
   }, [clipboardText, connectionState, sendText, transferStatus])
 
-  async function handleConnect(deviceId: string) {
+  const handleConnect = useCallback(async (deviceId: string) => {
+    if (connectionRequest.current) return
+    if (connection.state !== 'disconnected' && connection.state !== 'failed') return
+
+    const request = new AbortController()
+    connectionRequest.current = request
+    hasTriedConnection.current = true
+    setIsRequestingConnection(true)
     setConnectionError('')
     setActiveDeviceId(deviceId)
     try {
@@ -465,11 +483,13 @@ function App() {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ deviceId }),
+        signal: request.signal,
       })
       const authorization = (await ticketResponse.json()) as {
         ticket?: string
         error?: string
       }
+      if (request.signal.aborted) return
       if (!ticketResponse.ok || !authorization.ticket) {
         throw new Error(
           authorization.error === 'DEVICE_NOT_FOUND'
@@ -486,9 +506,56 @@ function App() {
         `${protocol}//${location.host}/api/signal`,
       )
     } catch (error) {
+      if (request.signal.aborted) return
       setActiveDeviceId(null)
       setConnectionError(error instanceof Error ? error.message : 'Connection failed.')
+    } finally {
+      if (connectionRequest.current === request) {
+        connectionRequest.current = null
+        setIsRequestingConnection(false)
+      }
     }
+  }, [])
+
+  const onlineDevices = devices.filter((device) => device.online)
+  const autoConnectDeviceId = onlineDevices.length === 1 ? onlineDevices[0].id : null
+  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
+
+  useEffect(() => {
+    if (!session || authStatus !== 'idle' || !autoConnect || !autoConnectDeviceId ||
+        isEnrollmentPage || connectionState !== 'disconnected' || isRequestingConnection) return
+
+    function tryAutoConnect() {
+      if (document.visibilityState !== 'visible' || hasTriedConnection.current) return
+      if (clipboardText || clipboardImage.current) return
+      if (autoConnectDeviceId) void handleConnect(autoConnectDeviceId)
+    }
+
+    const timer = setTimeout(tryAutoConnect, 0)
+    document.addEventListener('visibilitychange', tryAutoConnect)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', tryAutoConnect)
+    }
+  }, [session, authStatus, autoConnect, autoConnectDeviceId, isEnrollmentPage,
+    connectionState, isRequestingConnection, clipboardText, handleConnect])
+
+  function handleAutoConnectChange(enabled: boolean) {
+    setAutoConnect(enabled)
+    try {
+      localStorage.setItem(AUTO_CONNECT_STORAGE_KEY, String(enabled))
+    } catch {
+      // The toggle still works for this page if storage is unavailable.
+    }
+  }
+
+  function disconnectFromDevice() {
+    hasTriedConnection.current = true
+    connectionRequest.current?.abort()
+    connectionRequest.current = null
+    setIsRequestingConnection(false)
+    connection.disconnect()
+    setActiveDeviceId(null)
   }
 
   async function inspectImage(blob: Blob) {
@@ -708,6 +775,7 @@ function App() {
         return
       }
 
+      disconnectFromDevice()
       location.assign('/login')
     } catch {
       setAuthStatus('idle')
@@ -745,8 +813,7 @@ function App() {
       })
       if (!response.ok) throw new Error('Revocation failed')
       if (activeDeviceId === deviceId) {
-        connection.disconnect()
-        setActiveDeviceId(null)
+        disconnectFromDevice()
       }
       setDevices((current) => current.filter((device) => device.id !== deviceId))
       setDeviceMessage('Device removed.')
@@ -834,6 +901,17 @@ function App() {
           <p>
             Signed in as <strong>{session.user.email}</strong>
           </p>
+          <details className="connection-settings">
+            <summary>Settings</summary>
+            <label>
+              <input
+                type="checkbox"
+                checked={autoConnect}
+                onChange={(event) => handleAutoConnectChange(event.target.checked)}
+              />
+              Auto-connect when one PC is online
+            </label>
+          </details>
           <button
             type="button"
             className="secondary-button"
@@ -885,7 +963,7 @@ function App() {
                       className="primary-button"
                       onClick={() => void handleConnect(device.id)}
                       disabled={
-                        !device.online ||
+                        !device.online || isRequestingConnection ||
                         connectionState === 'signaling' ||
                         connectionState === 'connecting' ||
                         connectionState === 'connected'
@@ -894,7 +972,7 @@ function App() {
                       {activeDeviceId === device.id && connectionState === 'connected'
                         ? 'Connected'
                         : activeDeviceId === device.id &&
-                            (connectionState === 'signaling' || connectionState === 'connecting')
+                            (isRequestingConnection || connectionState === 'signaling' || connectionState === 'connecting')
                           ? 'Connecting...'
                           : 'Connect'}
                     </button>
@@ -915,14 +993,11 @@ function App() {
             Connection: {connectionState === 'connected' ? 'Online' : 'Offline'}
           </p>
           {connectionError && <p role="alert">{connectionError}</p>}
-          {connectionState !== 'disconnected' && (
+          {(isRequestingConnection || connectionState !== 'disconnected') && (
             <button
               type="button"
               className="secondary-button"
-              onClick={() => {
-                connection.disconnect()
-                setActiveDeviceId(null)
-              }}
+              onClick={disconnectFromDevice}
             >
               Disconnect
             </button>

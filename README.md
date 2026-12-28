@@ -31,7 +31,7 @@ This is an unsigned alpha. Windows may show a publisher warning. [Release notes 
 | See registered PCs and whether they are online | Available |
 | Reconnect and receive confirmation after a clipboard write | Available |
 | Run the Windows receiver in the tray and launch it at sign-in | Available |
-| Connect automatically when one PC is available | Planned |
+| Connect automatically when one PC is online with an opt-in setting | Available |
 | Share from an iPhone Shortcut or a dedicated mobile app | Planned |
 | Sign in with email and password or pair without an account | Planned |
 | Use a local-only mode or an encrypted relay on restrictive networks | Planned |
