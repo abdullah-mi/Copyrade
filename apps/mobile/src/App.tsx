@@ -16,6 +16,11 @@ import {
 } from '@copyrade/transfer'
 import type { ImageMimeType } from '@copyrade/protocol'
 import { authClient } from './auth-client'
+import { AccountDetails } from './AccountDetails'
+import { DeliveryTime } from './DeliveryTime'
+import { DeviceTile } from './DeviceTile'
+import { InterfaceIcon } from './InterfaceIcon'
+import copyradeLogo from '../../../artwork/Copyrade Logo.svg'
 import './App.css'
 
 const connection = new DevelopmentConnection()
@@ -29,6 +34,10 @@ type TextSource = 'clipboard' | 'manual'
 const MANUAL_SEND_DELAY_MS = 1_000
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
 const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
+const THEME_STORAGE_KEY = 'copyrade:theme'
+const THEMES = ['system', 'light', 'dark'] as const
+type Theme = (typeof THEMES)[number]
+type Panel = { kind: 'settings' | 'account' } | { kind: 'device' | 'remove'; deviceId: string }
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -37,6 +46,7 @@ const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
 
 type AuthSession = {
   user: {
+    name: string
     email: string
   }
 }
@@ -97,6 +107,20 @@ function getImageDimensions(blob: Blob): Promise<{ width: number; height: number
 }
 
 function App() {
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const accountButton = useRef<HTMLButtonElement>(null)
+  const headerPanel = panel?.kind === 'settings' || panel?.kind === 'account' ? panel.kind : null
+  const devicePanelOpen = panel?.kind === 'device' || panel?.kind === 'remove'
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
+      return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system'
+    } catch {
+      return 'system'
+    }
+  })
   const [session, setSession] = useState<AuthSession | null>(null)
   const [sessionCheck, setSessionCheck] = useState<'pending' | 'ready' | 'failed'>('pending')
   const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0)
@@ -104,6 +128,7 @@ function App() {
   const [authMessage, setAuthMessage] = useState(getAuthCallbackMessage)
   const [devices, setDevices] = useState<RegisteredDevice[]>([])
   const [deviceMessage, setDeviceMessage] = useState('')
+  const [isRefreshingDevices, setIsRefreshingDevices] = useState(false)
   const [enrollmentReview, setEnrollmentReview] = useState<EnrollmentReview | null>(null)
   const [enrollmentMessage, setEnrollmentMessage] = useState('')
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
@@ -124,9 +149,8 @@ function App() {
   )
   const [showImagePicker, setShowImagePicker] = useState(false)
   const [transferStatus, setTransferStatus] = useState<TransferStatus>('idle')
-  const [transferMessage, setTransferMessage] = useState(
-    'Connect to a Windows device.',
-  )
+  const [transferMessage, setTransferMessage] = useState('')
+  const [delivery, setDelivery] = useState<{ at: number; label: string } | null>(null)
   const transferSender = useRef<TextTransferSender | null>(null)
   const imageTransferSender = useRef<BinaryTransferSender | null>(null)
   const fileTransferSender = useRef<BinaryTransferSender | null>(null)
@@ -143,6 +167,41 @@ function App() {
   const autoConnectPaused = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (devicePanelOpen && !dialog.open) dialog.showModal()
+    if (!devicePanelOpen && dialog.open) dialog.close()
+  }, [devicePanelOpen])
+
+  function dismissHeaderPanel() {
+    const trigger = headerPanel === 'settings' ? settingsButton : accountButton
+    setPanel(null)
+    trigger.current?.focus()
+  }
+
+  useEffect(() => {
+    const appearance = window.matchMedia('(prefers-color-scheme: dark)')
+    function updateTheme() {
+      document.documentElement.dataset.theme = theme === 'system'
+        ? appearance.matches ? 'dark' : 'light'
+        : theme
+    }
+    updateTheme()
+    if (theme !== 'system') return
+    appearance.addEventListener('change', updateTheme)
+    return () => appearance.removeEventListener('change', updateTheme)
+  }, [theme])
+
+  function changeTheme(value: Theme) {
+    setTheme(value)
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, value)
+    } catch {
+      // The choice still applies until the page reloads.
+    }
+  }
+
   function clearPasteRequestTimer() {
     if (pasteRequestTimer.current) clearTimeout(pasteRequestTimer.current)
     pasteRequestTimer.current = null
@@ -155,6 +214,31 @@ function App() {
     setDevices(body.devices)
     setDeviceMessage('')
   }, [])
+
+  async function handleRefreshDevices(button: HTMLButtonElement) {
+    setIsRefreshingDevices(true)
+    let complete = false
+    const refresh = refreshDevices().catch(() => {
+      setDeviceMessage('Could not refresh devices.')
+    }).finally(() => { complete = true })
+
+    const icon = button.querySelector('svg')
+    if (icon && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      do {
+        const turn = icon.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
+          duration: 550,
+          easing: 'cubic-bezier(0.15, 0.65, 0.25, 1)',
+        })
+        try {
+          await turn.finished
+        } catch {
+          break
+        }
+      } while (!complete && icon.isConnected)
+    }
+    await refresh
+    setIsRefreshingDevices(false)
+  }
 
   const sendText = useCallback((text: string, force = false) => {
     if (text.length === 0 || (!force && text === lastSentText.current)) return false
@@ -186,7 +270,7 @@ function App() {
   const sendImage = useCallback(async (blob: Blob) => {
     if (connection.state !== 'connected' || !imageTransferSender.current) {
       setTransferStatus('idle')
-      setTransferMessage('Image is ready. Connect to Windows to send it.')
+      setTransferMessage('Connect to a device before sending.')
       return false
     }
     if (transferInFlight.current) {
@@ -364,16 +448,19 @@ function App() {
   }, [session, refreshDevices])
 
   useEffect(() => {
+    function recordDelivery(label = 'Sent') {
+      setDelivery({ at: Date.now(), label })
+      setTransferStatus('success')
+      setTransferMessage('')
+    }
+
     function handleTransferResult(result: OutgoingTransferResult) {
       const completedText = activeTransferText.current
       activeTransferText.current = ''
       transferInFlight.current = false
       if (result.ok) {
         lastSentText.current = completedText
-        setTransferStatus('success')
-        setTransferMessage(
-          `Sent successfully at ${new Date().toLocaleTimeString()}.`,
-        )
+        recordDelivery()
       } else {
         setTransferStatus('error')
         switch (result.reason) {
@@ -419,8 +506,7 @@ function App() {
       (result) => {
         transferInFlight.current = false
         if (result.ok) {
-          setTransferStatus('success')
-          setTransferMessage(`Sent successfully at ${new Date().toLocaleTimeString()}.`)
+          recordDelivery()
         } else {
           setTransferStatus('error')
           setTransferMessage(
@@ -437,8 +523,12 @@ function App() {
       (message) => connection.sendDataWithBackpressure(message),
       (result) => {
         transferInFlight.current = false
-        setTransferStatus(result.ok ? 'success' : 'error')
-        setTransferMessage(result.ok ? 'File saved on Windows.' : result.remoteMessage ?? 'The file transfer did not complete.')
+        if (result.ok) {
+          recordDelivery('Saved on Windows')
+        } else {
+          setTransferStatus('error')
+          setTransferMessage(result.remoteMessage ?? 'The file transfer did not complete.')
+        }
       },
     )
     transferSender.current = sender
@@ -615,7 +705,7 @@ function App() {
     setTransferMessage(
       connection.state === 'connected'
         ? 'Image is ready to send.'
-        : 'Image is ready. Connect to Windows to send it.',
+        : 'Connect to a device before sending.',
     )
     if (connection.state === 'connected') {
       pendingImage.current = null
@@ -635,7 +725,7 @@ function App() {
       sendText(text, true)
     } else {
       setTransferStatus('idle')
-      setTransferMessage('Clipboard text is ready. Connect to Windows to send it.')
+      setTransferMessage('Connect to a device before sending.')
     }
   }
 
@@ -764,7 +854,7 @@ function App() {
     setStatus('idle')
     setStatusMessage('Type text below or paste from the clipboard.')
     setTransferStatus('idle')
-    setTransferMessage('Connect to Windows before sending text.')
+    setTransferMessage('')
   }
 
   function handleTextChange(value: string) {
@@ -780,7 +870,7 @@ function App() {
     setTransferMessage(
       connection.state === 'connected'
         ? 'Waiting for you to finish typing...'
-        : 'Connect to Windows before sending.',
+        : 'Connect to a device before sending.',
     )
   }
 
@@ -886,13 +976,11 @@ function App() {
 
   if (sessionCheck !== 'ready') {
     return (
-      <main className="app-shell">
-        <section className="clipboard-card" aria-labelledby="page-title">
-          <header>
-            <h1 id="page-title">Copyrade</h1>
-          </header>
+      <main className="sign-in-shell" aria-labelledby="page-title">
+        <section className="sign-in-content" aria-busy={sessionCheck === 'pending'}>
+          <h1 id="page-title" className="transfer-wordmark"><img src={copyradeLogo} alt="Copyrade" /></h1>
           {sessionCheck === 'pending' ? (
-            <p role="status">Checking sign-in status...</p>
+            <span className="sr-only" role="status">Checking sign-in status</span>
           ) : (
             <>
               <p role="alert">Copyrade could not check whether you’re signed in.</p>
@@ -915,233 +1003,285 @@ function App() {
 
   if (!session) {
     return (
-      <main className="app-shell">
-        <section className="clipboard-card" aria-labelledby="page-title">
-          <header>
-            <h1 id="page-title">Copyrade</h1>
-          </header>
-          <section className="account" aria-labelledby="account-title">
-            <h2 id="account-title">Sign in</h2>
-            <p>Sign in to access and register your devices.</p>
-            <div className="account-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => void handleSignIn('google')}
-                disabled={authStatus !== 'idle'}
-              >
-                Continue with Google
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => void handleSignIn('github')}
-                disabled={authStatus !== 'idle'}
-              >
-                Continue with GitHub
-              </button>
-            </div>
-            {authStatus === 'signing-in' && (
-              <p role="status">Opening the sign-in provider...</p>
-            )}
-            {authMessage && <p role="alert">{authMessage}</p>}
-          </section>
+      <main className="sign-in-shell" aria-labelledby="page-title">
+        <section className="sign-in-content">
+          <h1 id="page-title" className="transfer-wordmark"><img src={copyradeLogo} alt="Copyrade" /></h1>
+          <div className="sign-in-actions">
+            <button
+              type="button"
+              className="provider-button"
+              onClick={() => void handleSignIn('google')}
+              disabled={authStatus !== 'idle'}
+            >
+              <img src="/google-sign-in.png" alt="" />
+              <span>Continue with Google</span>
+            </button>
+            <button
+              type="button"
+              className="provider-button provider-github"
+              onClick={() => void handleSignIn('github')}
+              disabled={authStatus !== 'idle'}
+            >
+              <img src="/github-sign-in.svg" alt="" />
+              <span>Continue with GitHub</span>
+            </button>
+          </div>
+          {authStatus === 'signing-in' && (
+            <p role="status">Signing in…</p>
+          )}
+          {authMessage && <p role="alert">{authMessage}</p>}
         </section>
       </main>
     )
   }
 
+  const isConnecting = isRequestingConnection ||
+    connectionState === 'signaling' || connectionState === 'connecting'
+  const canDisconnect = isConnecting || connectionState === 'connected'
+  const completedDelivery = transferStatus === 'success' ? delivery : null
+  const managedDevice = panel && 'deviceId' in panel
+    ? devices.find((device) => device.id === panel.deviceId)
+    : undefined
+  const canDisconnectManaged = canDisconnect && managedDevice?.id === activeDeviceId
+
   return (
-    <main className="app-shell">
-      <section className="clipboard-card" aria-labelledby="page-title">
-        <header>
-          <h1 id="page-title">Copyrade</h1>
+    <main className="transfer-shell">
+      <section className="transfer-page" aria-labelledby="page-title">
+        {headerPanel && <div className="header-backdrop" aria-hidden="true" onClick={dismissHeaderPanel} />}
+        <header className="transfer-header" onKeyDown={(event) => {
+          if (event.key === 'Escape' && headerPanel) dismissHeaderPanel()
+        }}>
+          <button type="button" className="icon-button" aria-label="Settings"
+            ref={settingsButton} aria-expanded={headerPanel === 'settings'}
+            aria-controls={headerPanel === 'settings' ? 'settings-panel' : undefined}
+            onClick={() => headerPanel === 'settings' ? dismissHeaderPanel() : setPanel({ kind: 'settings' })}>
+            <InterfaceIcon name="settings" />
+          </button>
+          <h1 id="page-title" className="transfer-wordmark">
+            <img src={copyradeLogo} alt="Copyrade" />
+          </h1>
+          <button type="button" className="icon-button" aria-label="Account"
+            ref={accountButton} aria-expanded={headerPanel === 'account'}
+            aria-controls={headerPanel === 'account' ? 'account-panel' : undefined}
+            onClick={() => headerPanel === 'account' ? dismissHeaderPanel() : setPanel({ kind: 'account' })}>
+            <InterfaceIcon name="account" />
+          </button>
+          {headerPanel === 'settings' && (
+            <section className="header-panel header-panel--settings" id="settings-panel" aria-label="Settings">
+              <fieldset className="theme-setting">
+                <legend>Appearance</legend>
+                <div className="theme-options" data-selection={theme}>
+                  {THEMES.map((value) => (
+                    <label key={value}>
+                      <input className="sr-only" type="radio" name="appearance" value={value}
+                        checked={theme === value} onChange={() => changeTheme(value)} />
+                      <span>{value[0].toUpperCase() + value.slice(1)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="auto-connect-setting">
+                <span>Auto-connect when one PC is online</span>
+                <input className="sr-only" type="checkbox" role="switch" checked={autoConnect}
+                  onChange={(event) => handleAutoConnectChange(event.target.checked)} />
+                <span className="switch-track" aria-hidden="true" />
+              </label>
+            </section>
+          )}
+          {headerPanel === 'account' && (
+            <section className="header-panel header-panel--account" id="account-panel" aria-label="Account">
+              <AccountDetails name={session.user.name} email={session.user.email} />
+              <button type="button" className="secondary-button compact-button"
+                onClick={() => void handleSignOut()} disabled={authStatus !== 'idle'}>
+                {authStatus === 'signing-out' ? 'Signing out…' : 'Sign out'}
+              </button>
+              {authMessage && <p role="alert">{authMessage}</p>}
+            </section>
+          )}
         </header>
 
-        <section className="account" aria-labelledby="account-title">
-          <h2 id="account-title">Account</h2>
-          <p>
-            Signed in as <strong>{session.user.email}</strong>
-          </p>
-          <details className="connection-settings">
-            <summary>Settings</summary>
-            <label>
-              <input
-                type="checkbox"
-                checked={autoConnect}
-                onChange={(event) => handleAutoConnectChange(event.target.checked)}
-              />
-              Auto-connect when one PC is online
-            </label>
-          </details>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => void handleSignOut()}
-            disabled={authStatus !== 'idle'}
-          >
-            {authStatus === 'signing-out' ? 'Signing out...' : 'Sign out'}
-          </button>
-          {authMessage && <p role="alert">{authMessage}</p>}
-          <p className="account-note">
-            Account sign-in and registered-device authorization are active.
-          </p>
-        </section>
-
-        {enrollmentReview && (
-          <section className="account" aria-labelledby="enrollment-title">
-            <h2 id="enrollment-title">Register Windows device</h2>
-            {!enrollmentReview.approved && (
-              <p>
-                Add <strong>{enrollmentReview.deviceName}</strong> to your account?
-              </p>
+        <dialog className="transfer-dialog" id="transfer-panel" aria-labelledby="panel-title"
+          ref={dialogRef}
+          onCancel={(event) => { event.preventDefault(); setPanel(null) }}
+          onPointerDown={(event) => { if (event.target === event.currentTarget) setPanel(null) }}>
+          <div className="transfer-panel">
+            <div className="panel-heading">
+              <h2 id="panel-title">{managedDevice?.name ?? 'Device'}</h2>
+              <button type="button" className="secondary-button compact-button" onClick={() => setPanel(null)}>Close</button>
+            </div>
+            {panel?.kind === 'device' && managedDevice && (
+              <div className="panel-actions">
+                {canDisconnectManaged ? (
+                  <button type="button" className="secondary-button disconnect-button" onClick={() => {
+                    disconnectFromDevice()
+                    setPanel(null)
+                  }}>{isConnecting ? 'Cancel connection' : 'Disconnect'}</button>
+                ) : (
+                  <button type="button" className="primary-button" disabled={!managedDevice.online || canDisconnect}
+                    onClick={() => { setPanel(null); void handleConnect(managedDevice.id) }}>Connect</button>
+                )}
+                <button type="button" className="secondary-button disconnect-button"
+                  onClick={() => setPanel({ kind: 'remove', deviceId: managedDevice.id })}>Remove device</button>
+              </div>
             )}
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => void handleApproveEnrollment()}
-              disabled={enrollmentReview.approved}
-            >
-              {enrollmentReview.approved ? 'Device approved' : 'Approve device'}
-            </button>
+            {panel?.kind === 'remove' && managedDevice && (
+              <>
+                <p>This PC will need to sign in again.</p>
+                <div className="panel-actions">
+                  <button type="button" className="secondary-button"
+                    onClick={() => setPanel({ kind: 'device', deviceId: managedDevice.id })}>Cancel</button>
+                  <button type="button" className="secondary-button disconnect-button"
+                    onClick={() => { setPanel(null); void handleRevokeDevice(managedDevice.id) }}>Remove device</button>
+                </div>
+              </>
+            )}
+          </div>
+        </dialog>
+
+        <div className="transfer-body" inert={Boolean(headerPanel)}>
+          {enrollmentReview && (
+            <section className="account" aria-labelledby="enrollment-title">
+              <h2 id="enrollment-title">Register Windows device</h2>
+              {!enrollmentReview.approved && (
+                <p>
+                  Add <strong>{enrollmentReview.deviceName}</strong> to your account?
+                </p>
+              )}
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => void handleApproveEnrollment()}
+                disabled={enrollmentReview.approved}
+              >
+                {enrollmentReview.approved ? 'Device approved' : 'Approve device'}
+              </button>
+            </section>
+          )}
+          {enrollmentMessage && <p role="status">{enrollmentMessage}</p>}
+
+          <section className="devices" aria-labelledby="devices-title">
+            <div className="devices-heading">
+              <div className="device-heading-label">
+                <h2 id="devices-title">Devices</h2>
+                <button type="button" className="icon-button refresh-devices"
+                  aria-label="Refresh devices" aria-busy={isRefreshingDevices} disabled={isRefreshingDevices}
+                  onClick={(event) => void handleRefreshDevices(event.currentTarget)}>
+                  <InterfaceIcon name="refresh" />
+                </button>
+              </div>
+              {canDisconnect && (
+                <button type="button" className="secondary-button compact-button disconnect-button" onClick={disconnectFromDevice}>
+                  {isConnecting ? 'Cancel' : 'Disconnect'}
+                </button>
+              )}
+            </div>
+            {devices.length === 0 ? (
+              <p>No Windows devices are registered.</p>
+            ) : (
+              <ul className="device-rail">
+                {devices.map((device) => {
+                  const connected = activeDeviceId === device.id && connectionState === 'connected'
+                  const connecting = activeDeviceId === device.id && isConnecting
+                  const status = connected ? 'Connected'
+                    : connecting ? 'Connecting'
+                      : device.online ? 'Online' : 'Offline'
+                  return (
+                    <li key={device.id}>
+                      <DeviceTile name={device.name} status={status} available={device.online && !canDisconnect}
+                        onConnect={() => void handleConnect(device.id)}
+                        onManage={() => setPanel({ kind: 'device', deviceId: device.id })} />
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <p className="sr-only" role="status">
+              {canDisconnect ? (isConnecting ? 'Connecting to PC' : 'Connected to PC') : 'No active connection'}
+            </p>
+            {deviceMessage && <p role="status">{deviceMessage}</p>}
+            {connectionError && <p role="alert">{connectionError}</p>}
           </section>
-        )}
-        {enrollmentMessage && <p role="status">{enrollmentMessage}</p>}
 
-        <section className="account" aria-labelledby="devices-title">
-          <h2 id="devices-title">Registered devices</h2>
-          {devices.length === 0 ? (
-            <p>No Windows devices are registered.</p>
-          ) : (
-            <ul className="device-list">
-              {devices.map((device) => (
-                <li key={device.id}>
-                  <span>
-                    {device.name} — {device.online ? 'Online' : 'Offline'}
-                  </span>
-                  <div className="device-actions">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void handleConnect(device.id)}
-                      disabled={
-                        !device.online || isRequestingConnection ||
-                        connectionState === 'signaling' ||
-                        connectionState === 'connecting' ||
-                        connectionState === 'connected'
-                      }
-                    >
-                      {activeDeviceId === device.id && connectionState === 'connected'
-                        ? 'Connected'
-                        : activeDeviceId === device.id &&
-                            (isRequestingConnection || connectionState === 'signaling' || connectionState === 'connecting')
-                          ? 'Connecting...'
-                          : 'Connect'}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void handleRevokeDevice(device.id)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {deviceMessage && <p role="status">{deviceMessage}</p>}
-          <p role="status">
-            Connection: {connectionState === 'connected' ? 'Online' : 'Offline'}
-          </p>
-          {connectionError && <p role="alert">{connectionError}</p>}
-          {(isRequestingConnection || connectionState !== 'disconnected') && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={disconnectFromDevice}
+          <div className="actions">
+            <div
+              className="paste-target"
+              contentEditable
+              role="button"
+              tabIndex={0}
+              inputMode="none"
+              aria-label="Paste from the clipboard"
+              aria-readonly="true"
+              suppressContentEditableWarning
+              onBeforeInput={(event) => event.preventDefault()}
+              onClick={handlePasteRequest}
+              onKeyDown={handlePasteKeyDown}
+              onPaste={(event) => void handlePaste(event)}
             >
-              Disconnect
-            </button>
-          )}
-        </section>
+              Paste
+            </div>
 
-        <div className="actions">
-          <div
-            className="paste-target"
-            contentEditable
-            role="button"
-            tabIndex={0}
-            inputMode="none"
-            aria-label="Paste from the clipboard"
-            aria-readonly="true"
-            suppressContentEditableWarning
-            onBeforeInput={(event) => event.preventDefault()}
-            onClick={handlePasteRequest}
-            onKeyDown={handlePasteKeyDown}
-            onPaste={(event) => void handlePaste(event)}
-          >
-            Paste
+            <label className="file-picker file-shortcut" title="Send photo file">
+              <InterfaceIcon name="folder" />
+              <input
+                type="file"
+                aria-label="Send photo file"
+                disabled={connectionState !== 'connected' || transferStatus === 'sending'}
+                onChange={(event) => void handleFileSelection(event)}
+              />
+            </label>
           </div>
 
-          <label className="file-picker secondary-button">
-            Send file
-            <input
-              type="file"
-              aria-label="Send photo file"
-              disabled={connectionState !== 'connected' || transferStatus === 'sending'}
-              onChange={(event) => void handleFileSelection(event)}
-            />
-          </label>
+          {(status === 'error' || status === 'reading') && (
+            <p className={`status status--${status}`} role="status">{statusMessage}</p>
+          )}
 
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={handleClearPreview}
-            disabled={
-              transferStatus === 'sending' ||
-              (clipboardText.length === 0 && status === 'idle')
-            }
+          {showImagePicker && (
+            <label className="file-picker secondary-button">
+              Choose image
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(event) => void handleImageSelection(event)}
+              />
+            </label>
+          )}
+
+          <section className="preview" aria-labelledby="text-to-send-label">
+            <div className="preview-heading">
+              <label id="text-to-send-label" htmlFor="text-to-send">Send text</label>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={handleClearPreview}
+                disabled={transferStatus === 'sending' || (clipboardText.length === 0 && status === 'idle')}
+              >
+                Clear
+              </button>
+            </div>
+            <textarea
+              id="text-to-send"
+              value={clipboardText}
+              onChange={(event) => handleTextChange(event.target.value)}
+              onBlur={handleTextBlur}
+              placeholder="Type or paste text here"
+              rows={6}
+              maxLength={1024 * 1024}
+            />
+          </section>
+
+          <p
+            className={completedDelivery ? 'sr-only' : `transfer-feedback status status--${transferStatus}`}
+            role="status"
+            aria-live="polite"
           >
-            Clear
-          </button>
+            {completedDelivery?.label ?? transferMessage}
+          </p>
+          {completedDelivery && (
+            <p className="transfer-feedback status status--success">
+              <DeliveryTime key={completedDelivery.at} deliveredAt={completedDelivery.at} label={completedDelivery.label} />
+            </p>
+          )}
         </div>
-
-        <p className={`status status--${status}`} role="status" aria-live="polite">
-          {statusMessage}
-        </p>
-
-        {showImagePicker && (
-          <label className="file-picker secondary-button">
-            Choose image
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(event) => void handleImageSelection(event)}
-            />
-          </label>
-        )}
-
-        <section className="preview" aria-labelledby="text-to-send-label">
-          <label id="text-to-send-label" htmlFor="text-to-send">Text to send</label>
-          <textarea
-            id="text-to-send"
-            value={clipboardText}
-            onChange={(event) => handleTextChange(event.target.value)}
-            onBlur={handleTextBlur}
-            placeholder="Type or paste text here"
-            rows={6}
-            maxLength={1024 * 1024}
-          />
-        </section>
-
-        <p
-          className={`status status--${transferStatus}`}
-          role="status"
-          aria-live="polite"
-        >
-          {transferMessage}
-        </p>
 
       </section>
     </main>
