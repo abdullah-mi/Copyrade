@@ -89,6 +89,10 @@ function formatImageSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`
 }
 
+function statusCopy(message: string): string {
+  return message.endsWith('.') && !message.endsWith('..') ? message.slice(0, -1) : message
+}
+
 function getImageDimensions(blob: Blob): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(blob)
@@ -108,6 +112,7 @@ function getImageDimensions(blob: Blob): Promise<{ width: number; height: number
 
 function App() {
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [showAutoConnectHelp, setShowAutoConnectHelp] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
@@ -759,16 +764,15 @@ function App() {
       return
     }
 
-    const containsFile = [...data.files].length > 0
-      || [...data.items].some((item) => item.kind === 'file')
-    clipboardImage.current = null
-    pendingImage.current = null
-    setShowImagePicker(true)
+    const containsFile = data.files.length > 0 || [...data.items].some((item) => item.kind === 'file')
+    const advertisesImage = [...data.types, ...Array.from(data.items, (item) => item.type)]
+      .some((type) => type.startsWith('image/'))
+    setShowImagePicker(advertisesImage)
     setStatus('error')
     setStatusMessage(
-      containsFile
-        ? 'This clipboard file type is not supported.'
-        : 'Could not read the clipboard.',
+      advertisesImage ? 'Could not read the clipboard image'
+        : containsFile ? 'This clipboard file type is not supported'
+          : 'No text or image found on the clipboard',
     )
   }
 
@@ -828,12 +832,13 @@ function App() {
     }
 
     clearPasteRequestTimer()
+    setShowImagePicker(false)
     setStatus('reading')
     setStatusMessage('Choose Paste to read the clipboard.')
     pasteRequestTimer.current = setTimeout(() => {
       pasteRequestTimer.current = null
       setStatus('error')
-      setStatusMessage('Paste was cancelled.')
+      setStatusMessage('Paste was cancelled')
     }, 8_000)
     document.execCommand('paste')
   }
@@ -983,7 +988,7 @@ function App() {
             <span className="sr-only" role="status">Checking sign-in status</span>
           ) : (
             <>
-              <p role="alert">Copyrade could not check whether you’re signed in.</p>
+              <p role="alert">Copyrade could not check whether you’re signed in</p>
               <button
                 type="button"
                 className="primary-button"
@@ -1029,7 +1034,7 @@ function App() {
           {authStatus === 'signing-in' && (
             <p role="status">Signing in…</p>
           )}
-          {authMessage && <p role="alert">{authMessage}</p>}
+          {authMessage && <p role="alert">{statusCopy(authMessage)}</p>}
         </section>
       </main>
     )
@@ -1048,13 +1053,17 @@ function App() {
     <main className="transfer-shell">
       <section className="transfer-page" aria-labelledby="page-title">
         {headerPanel && <div className="header-backdrop" aria-hidden="true" onClick={dismissHeaderPanel} />}
-        <header className="transfer-header" onKeyDown={(event) => {
+        <header className="transfer-header" data-panel-open={Boolean(headerPanel)} onKeyDown={(event) => {
           if (event.key === 'Escape' && headerPanel) dismissHeaderPanel()
         }}>
           <button type="button" className="icon-button" aria-label="Settings"
             ref={settingsButton} aria-expanded={headerPanel === 'settings'}
             aria-controls={headerPanel === 'settings' ? 'settings-panel' : undefined}
-            onClick={() => headerPanel === 'settings' ? dismissHeaderPanel() : setPanel({ kind: 'settings' })}>
+            onClick={() => {
+              setShowAutoConnectHelp(false)
+              if (headerPanel === 'settings') dismissHeaderPanel()
+              else setPanel({ kind: 'settings' })
+            }}>
             <InterfaceIcon name="settings" />
           </button>
           <h1 id="page-title" className="transfer-wordmark">
@@ -1080,22 +1089,31 @@ function App() {
                   ))}
                 </div>
               </fieldset>
-              <label className="auto-connect-setting">
-                <span>Auto-connect when one PC is online</span>
-                <input className="sr-only" type="checkbox" role="switch" checked={autoConnect}
+              <div className="auto-connect-setting">
+                <label htmlFor="auto-connect">Auto-connect</label>
+                <div className="setting-help" data-open={showAutoConnectHelp}>
+                  <button type="button" className="icon-button" aria-label="About auto-connect"
+                    aria-expanded={showAutoConnectHelp} aria-describedby="auto-connect-help"
+                    onClick={() => setShowAutoConnectHelp((open) => !open)}>
+                    <InterfaceIcon name="info" />
+                  </button>
+                  <p className="setting-tooltip" id="auto-connect-help">
+                    Connects automatically when exactly one PC is online. Disconnect pauses it until you connect again
+                  </p>
+                </div>
+                <input id="auto-connect" type="checkbox" checked={autoConnect}
                   onChange={(event) => handleAutoConnectChange(event.target.checked)} />
-                <span className="switch-track" aria-hidden="true" />
-              </label>
+              </div>
             </section>
           )}
           {headerPanel === 'account' && (
-            <section className="header-panel header-panel--account" id="account-panel" aria-label="Account">
+            <section className="header-panel header-panel--account" id="account-panel" aria-labelledby="account-title">
               <AccountDetails name={session.user.name} email={session.user.email} />
               <button type="button" className="secondary-button compact-button"
                 onClick={() => void handleSignOut()} disabled={authStatus !== 'idle'}>
                 {authStatus === 'signing-out' ? 'Signing out…' : 'Sign out'}
               </button>
-              {authMessage && <p role="alert">{authMessage}</p>}
+              {authMessage && <p role="alert">{statusCopy(authMessage)}</p>}
             </section>
           )}
         </header>
@@ -1106,8 +1124,13 @@ function App() {
           onPointerDown={(event) => { if (event.target === event.currentTarget) setPanel(null) }}>
           <div className="transfer-panel">
             <div className="panel-heading">
-              <h2 id="panel-title">{managedDevice?.name ?? 'Device'}</h2>
-              <button type="button" className="secondary-button compact-button" onClick={() => setPanel(null)}>Close</button>
+              <div className="panel-device">
+                <span className="panel-device-icon"><InterfaceIcon name="computer" /></span>
+                <h2 id="panel-title">{managedDevice?.name ?? 'Device'}</h2>
+              </div>
+              <button type="button" className="icon-button" aria-label="Close device menu" onClick={() => setPanel(null)}>
+                <InterfaceIcon name="close" />
+              </button>
             </div>
             {panel?.kind === 'device' && managedDevice && (
               <div className="panel-actions">
@@ -1126,7 +1149,7 @@ function App() {
             )}
             {panel?.kind === 'remove' && managedDevice && (
               <>
-                <p>This PC will need to sign in again.</p>
+                <p>This PC will need to sign in again</p>
                 <div className="panel-actions">
                   <button type="button" className="secondary-button"
                     onClick={() => setPanel({ kind: 'device', deviceId: managedDevice.id })}>Cancel</button>
@@ -1157,7 +1180,7 @@ function App() {
               </button>
             </section>
           )}
-          {enrollmentMessage && <p role="status">{enrollmentMessage}</p>}
+          {enrollmentMessage && <p role="status">{statusCopy(enrollmentMessage)}</p>}
 
           <section className="devices" aria-labelledby="devices-title">
             <div className="devices-heading">
@@ -1170,13 +1193,19 @@ function App() {
                 </button>
               </div>
               {canDisconnect && (
-                <button type="button" className="secondary-button compact-button disconnect-button" onClick={disconnectFromDevice}>
-                  {isConnecting ? 'Cancel' : 'Disconnect'}
-                </button>
+                <div className="disconnect-control">
+                  <button type="button" className="icon-button disconnect-button" onClick={disconnectFromDevice}
+                    aria-label={isConnecting ? 'Cancel connection' : 'Disconnect from all devices'}>
+                    <InterfaceIcon name={isConnecting ? 'close' : 'disconnect'} />
+                  </button>
+                  <span className="setting-tooltip" aria-hidden="true">
+                    {isConnecting ? 'Cancel connection' : 'Disconnect from all devices'}
+                  </span>
+                </div>
               )}
             </div>
             {devices.length === 0 ? (
-              <p>No Windows devices are registered.</p>
+              <p>No Windows devices registered</p>
             ) : (
               <ul className="device-rail">
                 {devices.map((device) => {
@@ -1198,8 +1227,8 @@ function App() {
             <p className="sr-only" role="status">
               {canDisconnect ? (isConnecting ? 'Connecting to PC' : 'Connected to PC') : 'No active connection'}
             </p>
-            {deviceMessage && <p role="status">{deviceMessage}</p>}
-            {connectionError && <p role="alert">{connectionError}</p>}
+            {deviceMessage && <p role="status">{statusCopy(deviceMessage)}</p>}
+            {connectionError && <p role="alert">{statusCopy(connectionError)}</p>}
           </section>
 
           <div className="actions">
@@ -1217,7 +1246,8 @@ function App() {
               onKeyDown={handlePasteKeyDown}
               onPaste={(event) => void handlePaste(event)}
             >
-              Paste
+              <InterfaceIcon name="clipboard" />
+              <span>Paste</span>
             </div>
 
             <label className="file-picker file-shortcut" title="Send photo file">
@@ -1232,7 +1262,7 @@ function App() {
           </div>
 
           {(status === 'error' || status === 'reading') && (
-            <p className={`status status--${status}`} role="status">{statusMessage}</p>
+            <p className={`status status--${status}`} role="status">{statusCopy(statusMessage)}</p>
           )}
 
           {showImagePicker && (
@@ -1274,7 +1304,7 @@ function App() {
             role="status"
             aria-live="polite"
           >
-            {completedDelivery?.label ?? transferMessage}
+            {completedDelivery?.label ?? statusCopy(transferMessage)}
           </p>
           {completedDelivery && (
             <p className="transfer-feedback status status--success">

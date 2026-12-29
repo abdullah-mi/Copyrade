@@ -113,8 +113,10 @@ button:disabled {
 
 .paste-target {
   min-height: 3.5rem;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   padding: 0.75rem 1rem;
   border: 1px solid transparent;
   border-radius: 0.5rem;
@@ -126,6 +128,12 @@ button:disabled {
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.paste-target svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
 }
 
 .paste-target:focus-visible,
@@ -229,6 +237,14 @@ button:disabled {
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 2rem;
+}
+
+.transfer-header[data-panel-open='true'] {
+  pointer-events: none;
+}
+
+.transfer-header[data-panel-open='true'] > :is(.icon-button, .header-panel) {
+  pointer-events: auto;
 }
 
 .transfer-wordmark {
@@ -404,7 +420,7 @@ button:disabled {
 }
 
 .transfer-panel {
-  padding: 1rem;
+  padding: 1.125rem;
   overflow-wrap: anywhere;
 }
 
@@ -420,6 +436,35 @@ button:disabled {
   min-width: 0;
   margin: 0;
   font-size: 1.125rem;
+}
+
+.panel-heading {
+  flex-wrap: nowrap;
+}
+
+.panel-device {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.panel-device-icon,
+.profile-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  color: var(--device-ink);
+  background: var(--device-online);
+}
+
+.panel-device-icon svg,
+.profile-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
 }
 
 .panel-actions {
@@ -477,7 +522,7 @@ button:disabled {
   inset-inline-start: 0.25rem;
   width: calc((100% - 0.5rem) / 3);
   border-radius: 0.45rem;
-  background: var(--surface);
+  background: var(--theme-selection);
 }
 
 .theme-options[data-selection='light']::before {
@@ -503,85 +548,183 @@ button:disabled {
 }
 
 .theme-options input:checked + span {
-  color: var(--heading);
+  color: var(--theme-selection-ink);
 }
 
 .auto-connect-setting {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.9rem;
+  gap: 0.4rem;
   min-height: 2.75rem;
   margin-top: 1rem;
   padding-top: 0.8rem;
   border-top: 1px solid var(--border);
   font-size: 0.875rem;
+}
+
+.auto-connect-setting label {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.55rem;
   cursor: pointer;
 }
 
-.switch-track {
-  position: relative;
-  flex: 0 0 2.75rem;
-  height: 1.5rem;
-  border-radius: 1rem;
-  background: var(--secondary-hover);
-  border: 1px solid var(--border);
+.auto-connect-setting input {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  margin-inline-start: auto;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  background: var(--surface);
+  cursor: pointer;
 }
 
-.switch-track::before {
+.auto-connect-setting input:checked {
+  color: #fff;
+  border-color: var(--checkbox-selected);
+  background: var(--checkbox-selected);
+}
+
+.auto-connect-setting input:checked::before {
   content: '';
+  width: 0.56rem;
+  height: 0.31rem;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.setting-help, .disconnect-control {
+  position: relative;
+}
+
+.setting-help svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.setting-tooltip {
+  display: none;
   position: absolute;
-  inset-block-start: 0.1875rem;
-  inset-inline-start: 0.1875rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--heading);
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-start: -5rem;
+  width: min(14rem, calc(100vw - 3rem));
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  color: var(--heading);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 
-.auto-connect-setting input:checked + .switch-track {
-  border-color: var(--accent);
-  background: var(--accent);
+.disconnect-control .setting-tooltip {
+  inset-inline: auto 0;
+  width: max-content;
 }
 
-.auto-connect-setting input:checked + .switch-track::before {
-  transform: translateX(1.25rem);
-  background: var(--accent-ink);
+.setting-help[data-open='true'] .setting-tooltip,
+.setting-help:has(button:focus-visible) .setting-tooltip,
+.disconnect-control:is(:focus-within, :active) .setting-tooltip {
+  display: block;
+}
+
+@media (hover: hover) {
+  .setting-help:hover .setting-tooltip,
+  .disconnect-control:hover .setting-tooltip {
+    display: block;
+  }
 }
 
 .theme-options input:focus-visible + span,
-.auto-connect-setting input:focus-visible + .switch-track {
+.auto-connect-setting input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .theme-options::before, .switch-track::before {
-    transition: transform 270ms cubic-bezier(0.22, 0.8, 0.25, 1);
-  }
-
-  .switch-track {
-    transition: background-color 170ms ease-out, border-color 170ms ease-out;
+  .theme-options::before {
+    transition: transform 380ms cubic-bezier(0.25, 0.8, 0.25, 1);
   }
 }
 
 .account-details {
-  display: grid;
-  gap: 0.25rem;
+  margin-bottom: 1rem;
   overflow-wrap: anywhere;
 }
 
-.account-details span, .account-details dt {
+.account-profile {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.account-profile > div {
+  min-width: 0;
+}
+
+.account-profile h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+}
+
+.profile-email {
+  display: block;
+}
+
+.profile-email, .account-note {
   color: var(--muted);
   font-size: 0.875rem;
 }
 
-.account-details dl {
-  margin: 0.75rem 0 1rem;
+.account-details h3 {
+  margin: 1rem 0 0.5rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
 }
 
-.account-details dd {
-  margin: 0.25rem 0 0;
+.sign-in-methods {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sign-in-methods li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+
+.method-icon img, .method-icon svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  object-fit: contain;
+}
+
+:root[data-theme='dark'] .github-logo {
+  filter: invert(1);
+}
+
+.remove-method > p {
+  margin-bottom: 0.5rem;
+}
+
+.remove-method .panel-actions {
+  margin-top: 0;
 }
 
 .devices {
@@ -680,9 +823,10 @@ button:disabled {
 .device-tile[data-state='connected'] .device-icon {
   color: var(--connected-ink);
   background: var(--connected-surface);
+  outline: 2px solid var(--connected-ring);
+  outline-offset: 3px;
 }
 
-.device-tile[data-state='connected'] .device-icon,
 .device-tile[data-state='connecting'] .device-icon {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
