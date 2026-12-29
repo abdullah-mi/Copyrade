@@ -32,6 +32,9 @@ type SocialProvider = 'github' | 'google'
 type TextSource = 'clipboard' | 'manual'
 
 const MANUAL_SEND_DELAY_MS = 1_000
+const CONNECTION_RETRY_DELAYS_MS = [1_500, 4_000]
+const CONNECT_BEFORE_SENDING = 'Connect to a device before sending'
+const WAITING_FOR_TEXT = 'Waiting for you to finish typing…'
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
 const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
 const THEME_STORAGE_KEY = 'copyrade:theme'
@@ -168,6 +171,12 @@ function App() {
   const clipboardImage = useRef<Blob | null>(null)
   const pendingImage = useRef<Blob | null>(null)
   const connectionRequest = useRef<AbortController | null>(null)
+  const requestedDevice = useRef<string | null>(null)
+  const lastConnectedDevice = useRef<string | null>(null)
+  const recoveryAttempts = useRef(0)
+  const deviceRefreshRequested = useRef(0)
+  const deviceRefreshApplied = useRef(0)
+  const deviceAvailability = useRef(new Map<string, boolean>())
   const attemptedConnectionThisVisit = useRef(false)
   const autoConnectPaused = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -213,9 +222,18 @@ function App() {
   }
 
   const refreshDevices = useCallback(async () => {
+    const refresh = ++deviceRefreshRequested.current
     const response = await fetch('/api/devices')
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
+    if (refresh <= deviceRefreshApplied.current) return
+    deviceRefreshApplied.current = refresh
+    const target = requestedDevice.current
+    const previousAvailability = deviceAvailability.current
+    deviceAvailability.current = new Map(body.devices.map(({ id, online }) => [id, online]))
+    if (target && previousAvailability.get(target) === false && deviceAvailability.current.get(target)) {
+      setConnectionError('')
+    }
     setDevices(body.devices)
     setDeviceMessage('')
   }, [])
@@ -275,7 +293,7 @@ function App() {
   const sendImage = useCallback(async (blob: Blob) => {
     if (connection.state !== 'connected' || !imageTransferSender.current) {
       setTransferStatus('idle')
-      setTransferMessage('Connect to a device before sending.')
+      setTransferMessage(CONNECT_BEFORE_SENDING)
       return false
     }
     if (transferInFlight.current) {
@@ -408,7 +426,9 @@ function App() {
         ])
         socket.onopen = () => {
           socket?.send('refresh')
-          refreshTimer = setInterval(() => socket?.send('refresh'), 10_000)
+          refreshTimer = setInterval(() => {
+            if (socket?.readyState === WebSocket.OPEN) socket.send('refresh')
+          }, 10_000)
         }
         socket.onmessage = (event) => {
           if (typeof event.data !== 'string' || event.data.length > 4096) return
@@ -421,7 +441,7 @@ function App() {
               message.type === 'presence'
             ) {
               retryDelay = 1_000
-              void refreshDevices()
+              void refreshDevices().catch(() => undefined)
             }
           } catch {
             socket?.close(1008, 'Invalid presence message')
@@ -542,6 +562,11 @@ function App() {
     const unsubscribeState = connection.subscribe((state) => {
       setConnectionState(state)
       setConnectionError(connection.error ?? '')
+      if (state === 'connected') {
+        lastConnectedDevice.current = requestedDevice.current
+        recoveryAttempts.current = 0
+        setTransferMessage((message) => message === CONNECT_BEFORE_SENDING ? '' : message)
+      }
       if (state === 'disconnected' || state === 'failed') setActiveDeviceId(null)
       if (state !== 'connected') {
         fileConnectionGeneration.current += 1
@@ -580,12 +605,15 @@ function App() {
     return () => clearTimeout(timer)
   }, [clipboardText, connectionState, sendText, transferStatus])
 
-  const handleConnect = useCallback(async (deviceId: string) => {
+  const handleConnect = useCallback(async (deviceId: string, recovering = false) => {
     if (connectionRequest.current) return
     if (connection.state !== 'disconnected' && connection.state !== 'failed') return
 
     const request = new AbortController()
     connectionRequest.current = request
+    requestedDevice.current = deviceId
+    if (!recovering) recoveryAttempts.current = 0
+    if (lastConnectedDevice.current !== deviceId) lastConnectedDevice.current = null
     autoConnectPaused.current = false
     attemptedConnectionThisVisit.current = true
     setIsRequestingConnection(true)
@@ -638,6 +666,7 @@ function App() {
     function refreshOnReturn() {
       if (document.visibilityState !== 'visible') return
       attemptedConnectionThisVisit.current = false
+      recoveryAttempts.current = 0
       void refreshDevices().catch(() => undefined)
     }
 
@@ -653,12 +682,17 @@ function App() {
     const online = devices.filter((device) => device.online)
     if (online.length !== 1) return
     const deviceId = online[0].id
+    const recovering = lastConnectedDevice.current === deviceId
+    const delay = recovering ? CONNECTION_RETRY_DELAYS_MS[recoveryAttempts.current] : 0
+    if (delay === undefined) return
     const timer = setTimeout(() => {
-      if (document.visibilityState !== 'visible' || attemptedConnectionThisVisit.current ||
+      if (document.visibilityState !== 'visible' || (!recovering && attemptedConnectionThisVisit.current) ||
           autoConnectPaused.current || transferInFlight.current || pendingImage.current ||
           (clipboardText && clipboardText !== lastSentText.current)) return
-      void handleConnect(deviceId)
-    }, 0)
+      if (connectionRequest.current || (connection.state !== 'disconnected' && connection.state !== 'failed')) return
+      if (recovering) recoveryAttempts.current += 1
+      void handleConnect(deviceId, recovering)
+    }, delay)
     return () => clearTimeout(timer)
   }, [session, authStatus, autoConnect, devices, isEnrollmentPage, connectionState,
     isRequestingConnection, clipboardText, handleConnect])
@@ -667,6 +701,7 @@ function App() {
     if (enabled) {
       autoConnectPaused.current = false
       attemptedConnectionThisVisit.current = false
+      recoveryAttempts.current = 0
     }
     setAutoConnect(enabled)
     try {
@@ -678,6 +713,9 @@ function App() {
 
   function disconnectFromDevice() {
     autoConnectPaused.current = true
+    requestedDevice.current = null
+    lastConnectedDevice.current = null
+    recoveryAttempts.current = 0
     connectionRequest.current?.abort()
     connectionRequest.current = null
     setIsRequestingConnection(false)
@@ -710,7 +748,7 @@ function App() {
     setTransferMessage(
       connection.state === 'connected'
         ? 'Image is ready to send.'
-        : 'Connect to a device before sending.',
+        : CONNECT_BEFORE_SENDING,
     )
     if (connection.state === 'connected') {
       pendingImage.current = null
@@ -730,7 +768,7 @@ function App() {
       sendText(text, true)
     } else {
       setTransferStatus('idle')
-      setTransferMessage('Connect to a device before sending.')
+      setTransferMessage(CONNECT_BEFORE_SENDING)
     }
   }
 
@@ -872,15 +910,14 @@ function App() {
     setStatus(value.length > 0 ? 'success' : 'idle')
     setStatusMessage(value.length > 0 ? 'Text is ready to send.' : 'Enter or paste text.')
     setTransferStatus('idle')
-    setTransferMessage(
-      connection.state === 'connected'
-        ? 'Waiting for you to finish typing...'
-        : 'Connect to a device before sending.',
-    )
+    setTransferMessage(value.length === 0 ? ''
+      : connection.state === 'connected' ? WAITING_FOR_TEXT : CONNECT_BEFORE_SENDING)
   }
 
   function handleTextBlur() {
-    if (textSource.current === 'manual') sendText(clipboardText)
+    if (textSource.current !== 'manual') return
+    if (clipboardText && sendText(clipboardText)) return
+    setTransferMessage((message) => message === WAITING_FOR_TEXT ? '' : message)
   }
 
   async function handleSignIn(provider: SocialProvider) {
@@ -1227,8 +1264,10 @@ function App() {
             <p className="sr-only" role="status">
               {canDisconnect ? (isConnecting ? 'Connecting to PC' : 'Connected to PC') : 'No active connection'}
             </p>
-            {deviceMessage && <p role="status">{statusCopy(deviceMessage)}</p>}
-            {connectionError && <p role="alert">{statusCopy(connectionError)}</p>}
+            <div className="device-feedback">
+              {deviceMessage && <p role="status">{statusCopy(deviceMessage)}</p>}
+              {connectionError && <p role="alert">{statusCopy(connectionError)}</p>}
+            </div>
           </section>
 
           <div className="actions">
