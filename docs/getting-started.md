@@ -24,12 +24,12 @@ your Copyrade account.
 
 If you’re retiring the PC, open the
 [Copyrade web app](https://copyrade-staging.abdullahijaz-m.workers.dev) and
-select **Remove** next to that PC under **Registered devices**. This revokes
+press and hold that PC under **Devices**, then select **Remove device**. This revokes
 its access, even if you’ve already uninstalled the app.
 
 ### Reset the desktop app
 
-1. Select **Remove** for the PC under **Registered devices** in the web app.
+1. Press and hold the PC under **Devices** in the web app and select **Remove device**.
 2. Quit Copyrade from the Windows tray. In File Explorer, open `%APPDATA%`
    and rename the `Copyrade` folder to `Copyrade.backup` if it exists. This
    sets aside the old local settings and encrypted device credential.
