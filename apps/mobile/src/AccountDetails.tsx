@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import { authClient } from './auth-client'
+import { InterfaceIcon } from './InterfaceIcon'
+import { RemovalConfirmation } from './RemovalConfirmation'
+
+type SignInMethod = { id: string; providerId: string }
 
 const providerNames = new Map([
   ['github', 'GitHub'],
@@ -7,15 +11,42 @@ const providerNames = new Map([
   ['credential', 'Email and password'],
 ])
 
+function ProviderIdentity({ method }: { method: SignInMethod }) {
+  const [identity, setIdentity] = useState('')
+
+  useEffect(() => {
+    if (method.providerId !== 'github' && method.providerId !== 'google') return
+    const request = new AbortController()
+    void authClient.accountInfo({
+      query: { accountId: method.id },
+      fetchOptions: { signal: request.signal },
+    }).then(({ data }) => {
+      if (request.signal.aborted || data?.account.id !== method.id) return
+      const profile = data.data
+      if (method.providerId === 'github' && 'login' in profile && typeof profile.login === 'string' && profile.login) {
+        setIdentity(`@${profile.login}`)
+      } else if (method.providerId === 'google' && data.user.emailVerified && data.user.email) {
+        setIdentity(data.user.email)
+      }
+    }).catch(() => undefined)
+    return () => request.abort()
+  }, [method.id, method.providerId])
+
+  return identity ? <span className="provider-identity">{identity}</span> : null
+}
+
 export function AccountDetails({ name, email }: { name: string; email: string }) {
-  const [methods, setMethods] = useState<string[] | 'unavailable' | null>(null)
+  const [methods, setMethods] = useState<SignInMethod[] | 'unavailable' | null>(null)
+  const [confirmation, setConfirmation] = useState<SignInMethod | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
     const request = new AbortController()
     void authClient.listAccounts({ fetchOptions: { signal: request.signal } }).then(({ data, error }) => {
       if (request.signal.aborted) return
       setMethods(error || !data ? 'unavailable'
-        : Array.from(new Set(data.map(({ providerId }) => providerNames.get(providerId) ?? providerId))))
+        : data.map(({ id, providerId }) => ({ id, providerId })))
     }).catch(() => {
       if (!request.signal.aborted) setMethods('unavailable')
     })
@@ -23,16 +54,81 @@ export function AccountDetails({ name, email }: { name: string; email: string })
     return () => request.abort()
   }, [])
 
+  async function removeMethod() {
+    if (!confirmation || removing || !Array.isArray(methods) || methods.length < 2) return
+    setRemoving(true)
+    setMessage('')
+    try {
+      const { data, error } = await authClient.unlinkAccount({ accountId: confirmation.id })
+      if (error || !data?.status) throw new Error('Unlink failed')
+      setMethods(methods.filter(({ id }) => id !== confirmation.id))
+      setConfirmation(null)
+      setMessage('Removed from your account')
+    } catch {
+      setMessage('Couldn’t remove this method. Try signing in again')
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   return (
     <div className="account-details">
-      {name && <strong>{name}</strong>}
-      <span>{email}</span>
-      <dl>
-        <dt>Sign-in methods</dt>
-        <dd role="status">
-          {methods === null ? 'Loading…' : methods === 'unavailable' ? 'Unavailable' : methods.join(', ') || 'None listed'}
-        </dd>
-      </dl>
+      <h2 id="account-title">Account</h2>
+      <div className="account-profile">
+        <span className="profile-icon"><InterfaceIcon name="account" /></span>
+        <div>
+          {name && <strong>{name}</strong>}
+          <span className="profile-email">{email}</span>
+        </div>
+      </div>
+      {confirmation ? (
+        <RemovalConfirmation
+          title={`Remove ${providerNames.get(confirmation.providerId) ?? confirmation.providerId}?`}
+          explanation="You’ll need to link this provider again with the same verified email before you can use it to sign in"
+          removing={removing}
+          onCancel={() => { setConfirmation(null); setMessage('') }}
+          onRemove={() => void removeMethod()}
+        />
+      ) : (
+        <>
+          <h3>Ways to sign in</h3>
+          {Array.isArray(methods) && methods.length > 0 ? (
+            <ul className="sign-in-methods">
+              {methods.map((method) => {
+                const label = providerNames.get(method.providerId) ?? method.providerId
+                return (
+                  <li key={method.id}>
+                    <span className="method-icon">
+                      {method.providerId === 'google' && <img src="/google-sign-in.png" alt="" />}
+                      {method.providerId === 'github' && <img className="github-logo" src="/github-sign-in.svg" alt="" />}
+                      {method.providerId !== 'google' && method.providerId !== 'github' && <InterfaceIcon name="account" />}
+                    </span>
+                    <div className="method-details">
+                      <span>{label}</span>
+                      <ProviderIdentity method={method} />
+                    </div>
+                    {methods.length > 1 && (
+                      <button type="button" className="secondary-button compact-button method-remove"
+                        aria-label={`Remove ${label} from your account`}
+                        onClick={() => { setMessage(''); setConfirmation(method) }}>
+                        Remove
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="account-note" role="status">
+              {methods === null ? 'Loading…' : methods === 'unavailable' ? 'Couldn’t load linked accounts' : 'No linked accounts listed'}
+            </p>
+          )}
+          {Array.isArray(methods) && methods.length === 1 && (
+            <p className="account-note">Keep at least one way to sign in</p>
+          )}
+        </>
+      )}
+      {message && <p className="account-note" role="status">{message}</p>}
     </div>
   )
 }
