@@ -20,7 +20,7 @@ import { AccountDetails } from './AccountDetails'
 import { DeliveryTime } from './DeliveryTime'
 import { DeviceTile } from './DeviceTile'
 import { InterfaceIcon } from './InterfaceIcon'
-import copyradeLogo from '../../../artwork/Copyrade Logo.svg'
+import { RemovalConfirmation } from './RemovalConfirmation'
 import './App.css'
 
 const connection = new DevelopmentConnection()
@@ -76,11 +76,11 @@ function getAuthCallbackMessage(): string {
     case 'email_is_missing':
       return 'The provider did not supply an email address. Check its email-sharing permission and try again.'
     case 'email_not_verified':
-      return 'Copyrade requires a verified email address from the sign-in provider.'
+      return 'Copyrade requires a verified email address from the provider you use to sign in.'
     case null:
       return ''
     default:
-      return 'Sign-in did not complete. Try again.'
+      return 'Couldn’t sign in. Try again.'
   }
 }
 
@@ -108,6 +108,10 @@ function getImageDimensions(blob: Blob): Promise<{ width: number; height: number
     }
     image.src = objectUrl
   })
+}
+
+function CopyradeWordmark() {
+  return <h1 id="page-title" className="transfer-wordmark"><span className="sr-only">Copyrade</span></h1>
 }
 
 function App() {
@@ -900,7 +904,7 @@ function App() {
 
       if (result.error) {
         setAuthStatus('idle')
-        setAuthMessage('Sign-in could not be started. Try again.')
+        setAuthMessage('Couldn’t start signing in. Try again.')
         return
       }
 
@@ -916,7 +920,7 @@ function App() {
       location.assign(destination.href)
     } catch {
       setAuthStatus('idle')
-      setAuthMessage('Sign-in could not be started. Try again.')
+      setAuthMessage('Couldn’t start signing in. Try again.')
     }
   }
 
@@ -983,9 +987,9 @@ function App() {
     return (
       <main className="sign-in-shell" aria-labelledby="page-title">
         <section className="sign-in-content" aria-busy={sessionCheck === 'pending'}>
-          <h1 id="page-title" className="transfer-wordmark"><img src={copyradeLogo} alt="Copyrade" /></h1>
+          <CopyradeWordmark />
           {sessionCheck === 'pending' ? (
-            <span className="sr-only" role="status">Checking sign-in status</span>
+            <span className="sr-only" role="status">Checking whether you’re signed in</span>
           ) : (
             <>
               <p role="alert">Copyrade could not check whether you’re signed in</p>
@@ -1010,7 +1014,7 @@ function App() {
     return (
       <main className="sign-in-shell" aria-labelledby="page-title">
         <section className="sign-in-content">
-          <h1 id="page-title" className="transfer-wordmark"><img src={copyradeLogo} alt="Copyrade" /></h1>
+          <CopyradeWordmark />
           <div className="sign-in-actions">
             <button
               type="button"
@@ -1066,9 +1070,7 @@ function App() {
             }}>
             <InterfaceIcon name="settings" />
           </button>
-          <h1 id="page-title" className="transfer-wordmark">
-            <img src={copyradeLogo} alt="Copyrade" />
-          </h1>
+          <CopyradeWordmark />
           <button type="button" className="icon-button" aria-label="Account"
             ref={accountButton} aria-expanded={headerPanel === 'account'}
             aria-controls={headerPanel === 'account' ? 'account-panel' : undefined}
@@ -1090,9 +1092,9 @@ function App() {
                 </div>
               </fieldset>
               <div className="auto-connect-setting">
-                <label htmlFor="auto-connect">Auto-connect</label>
+                <label htmlFor="auto-connect">Auto connect</label>
                 <div className="setting-help" data-open={showAutoConnectHelp}>
-                  <button type="button" className="icon-button" aria-label="About auto-connect"
+                  <button type="button" className="icon-button" aria-label="About auto connect"
                     aria-expanded={showAutoConnectHelp} aria-describedby="auto-connect-help"
                     onClick={() => setShowAutoConnectHelp((open) => !open)}>
                     <InterfaceIcon name="info" />
@@ -1148,15 +1150,12 @@ function App() {
               </div>
             )}
             {panel?.kind === 'remove' && managedDevice && (
-              <>
-                <p>This PC will need to sign in again</p>
-                <div className="panel-actions">
-                  <button type="button" className="secondary-button"
-                    onClick={() => setPanel({ kind: 'device', deviceId: managedDevice.id })}>Cancel</button>
-                  <button type="button" className="secondary-button disconnect-button"
-                    onClick={() => { setPanel(null); void handleRevokeDevice(managedDevice.id) }}>Remove device</button>
-                </div>
-              </>
+              <RemovalConfirmation
+                title="Remove this PC?"
+                explanation="This PC will lose access to your Copyrade account until you sign in on it again"
+                onCancel={() => setPanel({ kind: 'device', deviceId: managedDevice.id })}
+                onRemove={() => { setPanel(null); void handleRevokeDevice(managedDevice.id) }}
+              />
             )}
           </div>
         </dialog>
@@ -1277,26 +1276,35 @@ function App() {
           )}
 
           <section className="preview" aria-labelledby="text-to-send-label">
-            <div className="preview-heading">
-              <label id="text-to-send-label" htmlFor="text-to-send">Send text</label>
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={handleClearPreview}
-                disabled={transferStatus === 'sending' || (clipboardText.length === 0 && status === 'idle')}
-              >
-                Clear
-              </button>
+            <p className="transfer-alternative" aria-hidden="true">or</p>
+            <label id="text-to-send-label" className="sr-only" htmlFor="text-to-send">Type text to send</label>
+            <div className="text-field">
+              <textarea
+                id="text-to-send"
+                value={clipboardText}
+                onChange={(event) => handleTextChange(event.target.value)}
+                onBlur={(event) => {
+                  if (event.relatedTarget?.id !== 'erase-text') handleTextBlur()
+                }}
+                placeholder="Type here"
+                rows={6}
+                maxLength={1024 * 1024}
+              />
+              <div className="erase-control">
+                <button
+                  id="erase-text"
+                  type="button"
+                  className="icon-button"
+                  aria-label="Erase all"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={handleClearPreview}
+                  disabled={transferStatus === 'sending' || (clipboardText.length === 0 && status === 'idle')}
+                >
+                  <InterfaceIcon name="erase" />
+                </button>
+                <span className="setting-tooltip" aria-hidden="true">Erase all</span>
+              </div>
             </div>
-            <textarea
-              id="text-to-send"
-              value={clipboardText}
-              onChange={(event) => handleTextChange(event.target.value)}
-              onBlur={handleTextBlur}
-              placeholder="Type or paste text here"
-              rows={6}
-              maxLength={1024 * 1024}
-            />
           </section>
 
           <p
