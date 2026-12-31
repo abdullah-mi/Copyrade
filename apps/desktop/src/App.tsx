@@ -78,6 +78,9 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [linkError, setLinkError] = useState('')
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
+  const presenceSocket = useRef<WebSocket | null>(null)
+  const [canInvite, setCanInvite] = useState(false)
+  const [invited, setInvited] = useState<string | null>(null)
   const [browsers, setBrowsers] = useState<BrowserDevice[]>([])
   const [sender, setSender] = useState({ id: '', name: 'Web browser', computer: false })
   const [connectionError, setConnectionError] = useState('')
@@ -130,10 +133,29 @@ function App() {
   const resetReceiverConnections = useCallback(() => {
     recoveryGenerationRef.current += 1
     connection.disconnect()
+    setInvited(null)
+    setCanInvite(false)
     setPresenceState('offline')
     setBrowsers([])
     setRecoveryGeneration(recoveryGenerationRef.current)
   }, [])
+
+  function inviteBrowser(id: string) {
+    const socket = presenceSocket.current
+    if (!canInvite || socket?.readyState !== WebSocket.OPEN || invited) return
+    setConnectionError('')
+    setInvited(id)
+    socket.send('invite:' + id)
+  }
+
+  useEffect(() => {
+    if (!invited) return
+    const timeout = setTimeout(() => {
+      setInvited(null)
+      setConnectionError('No response. Open Copyrade on the other device and try again')
+    }, 30_000)
+    return () => clearTimeout(timeout)
+  }, [invited])
 
   const refreshDeviceStatus = useCallback(async (includeDevices = false) => {
     const request = ++deviceStatusRequest.current
@@ -149,6 +171,7 @@ function App() {
       } else {
         setEnrollmentState('unenrolled')
         setDeviceName('')
+        setInvited(null)
         setBrowsers([])
         setRegisteredPCs(undefined)
         setReceipt(null)
@@ -427,6 +450,14 @@ function App() {
           if (message.type === 'ready') {
             retryDelay = 1_000
             setPresenceState('online')
+            presenceSocket.current = socket
+            setCanInvite('invitations' in message && message.invitations === true)
+          } else if (message.type === 'declined') {
+            setInvited(null)
+            setConnectionError('Connection request declined')
+          } else if (message.type === 'unavailable') {
+            setInvited(null)
+            setConnectionError('Open Copyrade on the other device and try again')
           } else if (message.type === 'browser' && 'senderId' in message && typeof message.senderId === 'string'
             && 'name' in message && typeof message.name === 'string' && 'computer' in message) {
             const browser = {
@@ -436,6 +467,7 @@ function App() {
               ? list.map((item) => item.id === browser.id ? browser : item)
               : [...list.slice(-15), browser])
           } else if (message.type === 'connect') {
+            setInvited(null)
             const name = 'senderName' in message && typeof message.senderName === 'string'
               ? message.senderName.trim().slice(0, 64) : ''
             const id = 'senderId' in message && typeof message.senderId === 'string' ? message.senderId : ''
@@ -451,6 +483,9 @@ function App() {
         if (heartbeatTimer) clearInterval(heartbeatTimer)
         heartbeatTimer = null
         socket = null
+        presenceSocket.current = null
+        setCanInvite(false)
+        setInvited(null)
         setBrowsers([])
         setPresenceState('offline')
         if (event.code === DEVICE_REVOKED_CLOSE_CODE) {
@@ -470,6 +505,7 @@ function App() {
       disposed = true
       if (reconnectTimer) clearTimeout(reconnectTimer)
       if (heartbeatTimer) clearInterval(heartbeatTimer)
+      presenceSocket.current = null
       clearInterval(expiryTimer)
       socket?.close(1000, 'Presence stopped')
     }
@@ -713,8 +749,17 @@ function App() {
                         <span className="device-badge"><InterfaceIcon name={browser.computer ? 'computer' : 'phone'} /></span>
                         <div className="identity-copy">
                           <strong>{browser.name}</strong>
-                          <p className="connection-label" data-state="online">Online</p>
+                          <p className="connection-label" data-state="online">
+                            {invited === browser.id ? 'Waiting for approval…' : 'Online'}
+                          </p>
                         </div>
+                        {canInvite && mobileState === 'offline' && (
+                          <button className="icon-button invite-button" type="button"
+                            disabled={invited !== null} title="Request connection"
+                            aria-label={'Request connection to ' + browser.name} onClick={() => inviteBrowser(browser.id)}>
+                            <InterfaceIcon name="connect" />
+                          </button>
+                        )}
                       </li>
                     ))}
                     {registeredPCs?.map((device) => (

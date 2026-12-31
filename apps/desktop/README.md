@@ -45,7 +45,9 @@ npm start --workspace @copyrade/desktop
 ```
 
 An open, signed-in web app appears as **Online** within one refresh
-(about ten seconds). Connect from the phone to send. Disconnecting stops
+(about ten seconds). Connect from the phone or click the connection icon
+beside an online browser and approve the request there within 30 seconds.
+Keep the web app visible while requesting a connection. Disconnecting stops
 transfers while leaving the browser visible until it stops refreshing.
 
 Uploaded photo files go to the Windows clipboard by default. Paste in

@@ -73,7 +73,9 @@ not implement clipboard-content analytics or logging.
   and must use the account-gated API to obtain device metadata.
   While the web app is open, its display name, device category and a
   per-page ID are visible to registered PCs on that account. These values
-  are display hints only and are never used to authorize transfers.
+  identify the invitation target only. A PC invitation cannot initiate
+  clipboard access. The browser requires approval and requests fresh
+  signaling credentials through the normal account and device checks.
 
 ### Clipboard and Electron boundary
 
@@ -109,8 +111,9 @@ memory for copying. The latest image or photo file stays in memory for
 Save as even with previews disabled. A new transfer or signing out clears
 the previous receipt.
 
-When loading a linked GitHub profile, the Worker looks up the public
-username by numeric ID through GitHub. Unlinking requires confirmation
+When loading account details, the Worker requests display names from
+the linked providers through Better Auth. If needed, it looks up a public
+GitHub username by numeric ID. Only display labels reach the PC. Unlinking requires confirmation
 in a signed-in browser. Desktop update checks contact GitHub's public
 release API without account credentials. Automatic checks are opt-in.
 

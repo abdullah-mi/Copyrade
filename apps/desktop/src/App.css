@@ -659,7 +659,7 @@ input:focus-visible {
   font-size: 0.875rem;
 }
 
-.device-list-row .disconnect-button {
+.device-list-row :is(.disconnect-button, .invite-button) {
   margin-inline-start: auto;
 }
 

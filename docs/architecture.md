@@ -104,7 +104,10 @@ A signed-in web app includes its display name, device category and a
 temporary page ID with its ten-second refresh. The coordinator forwards
 these fields to receivers on the same account. Each receiver shows up to
 16 active browser pages and expires entries after 25–30 seconds of silence.
-An online page can initiate a connection. Only a connected page can send.
+An online page can initiate a connection. A registered PC can also invite
+one recently active page via its presence socket. The coordinator derives
+the PC ID from that socket. Approval in the foreground browser starts the
+usual authenticated connection flow. Invitations expire after 30 seconds.
 
 See [ADR 0005](decisions/0005-persistent-device-presence.md).
 

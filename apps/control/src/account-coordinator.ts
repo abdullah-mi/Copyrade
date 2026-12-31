@@ -16,10 +16,14 @@ type PresenceAttachment = {
   kind: 'presence'
   deviceId: string
   connectedAt: number
+  invited?: string
+  expiresAt?: number
 }
 
 type ObserverAttachment = {
   kind: 'observer'
+  senderId?: string
+  lastSeen?: number
 }
 
 type ConnectionAttachment = SignalAttachment | PresenceAttachment | ObserverAttachment
@@ -99,10 +103,18 @@ function attachment(socket: WebSocket): ConnectionAttachment | null {
   try {
     const value: unknown = socket.deserializeAttachment()
     if (!isRecord(value)) return null
-    if (value.kind === 'observer') return { kind: 'observer' }
+    if (value.kind === 'observer') return {
+      kind: 'observer',
+      senderId: typeof value.senderId === 'string' ? value.senderId : undefined,
+      lastSeen: typeof value.lastSeen === 'number' ? value.lastSeen : undefined,
+    }
     if (typeof value.deviceId !== 'string') return null
     if (value.kind === 'presence' && typeof value.connectedAt === 'number') {
-      return { kind: 'presence', deviceId: value.deviceId, connectedAt: value.connectedAt }
+      return {
+        kind: 'presence', deviceId: value.deviceId, connectedAt: value.connectedAt,
+        invited: typeof value.invited === 'string' ? value.invited : undefined,
+        expiresAt: typeof value.expiresAt === 'number' ? value.expiresAt : undefined,
+      }
     }
     if (
       value.kind === 'signal' &&
@@ -294,7 +306,7 @@ export class AccountCoordinator {
         connectedAt: Date.now(),
       } satisfies PresenceAttachment)
       this.state.acceptWebSocket(server)
-      this.safelySend(server, JSON.stringify({ type: 'ready' }))
+      this.safelySend(server, JSON.stringify({ type: 'ready', invitations: true }))
       this.notifyObservers()
       return new Response(null, {
         status: 101,
@@ -331,12 +343,42 @@ export class AccountCoordinator {
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
     const own = attachment(socket)
     if (own?.kind === 'presence') {
-      socket.close(1008, 'Presence sockets do not accept messages')
+      if (typeof message !== 'string' || !/^invite:[a-f0-9-]{36}$/.test(message) ||
+          this.presenceFor(own.deviceId) !== socket) {
+        socket.close(1008, 'Invalid invitation')
+        return
+      }
+      const targetId = message.slice(7)
+      const target = this.sockets().find((candidate) => {
+        const browser = attachment(candidate)
+        return browser?.kind === 'observer' && browser.senderId === targetId &&
+          browser.lastSeen !== undefined && isPresenceFresh(null, browser.lastSeen)
+      })
+      if (target) {
+        const expiresAt = Date.now() + 30_000
+        socket.serializeAttachment({ ...own, invited: targetId, expiresAt })
+        this.safelySend(target, JSON.stringify({ type: 'invite', deviceId: own.deviceId, expiresAt }))
+      } else {
+        this.safelySend(socket, JSON.stringify({ type: 'unavailable' }))
+      }
       return
     }
     if (own?.kind === 'observer') {
+      if (own.senderId && typeof message === 'string' && message.startsWith('decline:') && message.length <= 128) {
+        const pc = this.presenceFor(message.slice(8))
+        const pending = pc && attachment(pc)
+        if (pc && pending?.kind === 'presence' && pending.invited === own.senderId &&
+            pending.expiresAt && pending.expiresAt > Date.now()) {
+          pc.serializeAttachment({ ...pending, invited: undefined, expiresAt: undefined })
+          this.safelySend(pc, JSON.stringify({ type: 'declined', senderId: own.senderId }))
+        }
+        return
+      }
       const browser = browserPresence(message)
       if (browser) {
+        socket.serializeAttachment({
+          kind: 'observer', senderId: browser.senderId, lastSeen: Date.now(),
+        } satisfies ObserverAttachment)
         const update = JSON.stringify(browser)
         for (const desktop of this.sockets()) {
           if (attachment(desktop)?.kind === 'presence') this.safelySend(desktop, update)

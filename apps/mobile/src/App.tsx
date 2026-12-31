@@ -41,7 +41,7 @@ const MANUAL_SEND_DELAY_MS = 1_000
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
 const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
 const DISCONNECT_CONFIRMATION_STORAGE_KEY = 'copyrade:confirm-disconnect-all'
-type Panel = { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove' | 'rename'; deviceId: string }
+type Panel = { kind: 'invite'; deviceId: string; expiresAt: number; pending: boolean; decline(): void } | { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove' | 'rename'; deviceId: string }
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -428,6 +428,23 @@ function App() {
     }
   }, [session, refreshDevices])
 
+  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
+  const receiveInvitation = useEffectEvent((deviceId: string, expiresAt: number, decline: () => void) => {
+    if (panel || !session || authStatus !== 'idle' || isEnrollmentPage || connectionRequest.current ||
+        document.visibilityState !== 'visible' || expiresAt <= Date.now() ||
+        (connection.state !== 'disconnected' && connection.state !== 'failed') ||
+        !devices.some((device) => device.id === deviceId && device.online)) return
+    autoConnectPaused.current = true
+    const pending = Boolean(pendingImage.current || (clipboardText && clipboardText !== lastSentText.current))
+    setPanel({ kind: 'invite', deviceId, expiresAt, pending, decline })
+  })
+
+  useEffect(() => {
+    if (panel?.kind !== 'invite') return
+    const timer = setTimeout(() => setPanel(null), Math.max(0, panel.expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [panel])
+
   const describeBrowser = useEffectEvent(() => {
     const platform = senderPlatform()
     return JSON.stringify({
@@ -466,6 +483,14 @@ function App() {
           if (typeof event.data !== 'string' || event.data.length > 4096) return
           try {
             const message: unknown = JSON.parse(event.data)
+            if (message && typeof message === 'object' && 'type' in message && message.type === 'invite' &&
+                'deviceId' in message && typeof message.deviceId === 'string' &&
+                'expiresAt' in message && typeof message.expiresAt === 'number') {
+              receiveInvitation(message.deviceId, message.expiresAt, () => {
+                if (socket?.readyState === WebSocket.OPEN) socket.send('decline:' + message.deviceId)
+              })
+              return
+            }
             if (
               message &&
               typeof message === 'object' &&
@@ -686,8 +711,6 @@ function App() {
     }
   }, [senderName, senderId])
 
-  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
-
   useEffect(() => {
     if (!session || authStatus !== 'idle' || isEnrollmentPage) return
 
@@ -702,7 +725,7 @@ function App() {
   }, [session, authStatus, isEnrollmentPage, refreshDevices])
 
   useEffect(() => {
-    if (!session || authStatus !== 'idle' || !autoConnect || isEnrollmentPage ||
+    if (!session || authStatus !== 'idle' || !autoConnect || isEnrollmentPage || panel?.kind === 'invite' ||
         (connectionState !== 'disconnected' && connectionState !== 'failed') ||
         isRequestingConnection) return
 
@@ -716,7 +739,7 @@ function App() {
       void handleConnect(deviceId)
     }, 0)
     return () => clearTimeout(timer)
-  }, [session, authStatus, autoConnect, devices, isEnrollmentPage, connectionState,
+  }, [session, authStatus, autoConnect, devices, isEnrollmentPage, panel?.kind, connectionState,
     isRequestingConnection, clipboardText, handleConnect])
 
   function handleAutoConnectChange(enabled: boolean) {
@@ -1250,6 +1273,7 @@ function App() {
                 </span>
                 <h2 id="panel-title" ref={dialogHeading} tabIndex={-1}>
                   {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?'
+                    : panel?.kind === 'invite' ? 'Connect to ' + (managedDevice?.name ?? 'PC') + '?'
                     : panel?.kind === 'rename' ? 'Rename PC' : managedDevice?.name ?? 'Device'}
                 </h2>
                 {panel?.kind === 'device' && managedDevice && (
@@ -1264,6 +1288,23 @@ function App() {
                 <InterfaceIcon name="close" />
               </button>
             </div>
+            {panel?.kind === 'invite' && (
+              <>
+                <p>{panel.pending
+                  ? 'Connecting will send your pending transfer to this PC'
+                  : 'This PC wants to receive transfers from this device'}</p>
+                <div className="panel-actions">
+                  <button type="button" className="secondary-button compact-button"
+                    onClick={() => { panel.decline(); setPanel(null) }}>Decline</button>
+                  <button type="button" className="secondary-button compact-button"
+                    disabled={!managedDevice?.online || canDisconnect}
+                    onClick={() => {
+                      setPanel(null)
+                      if (panel.expiresAt > Date.now()) void handleConnect(panel.deviceId)
+                    }}>Connect</button>
+                </div>
+              </>
+            )}
             {panel?.kind === 'disconnect-all' && (
               <>
                 <p id="disconnect-all-description">Active transfers will stop and Auto connect will pause until you connect again</p>
