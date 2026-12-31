@@ -1,3 +1,4 @@
+export { startPresence } from './presence.js'
 export type Role = 'desktop' | 'mobile'
 export type ConnectionState = 'disconnected' | 'signaling' | 'connecting' | 'connected' | 'failed'
 type Signal = { type: 'offer' | 'answer' | 'candidate'; data: RTCSessionDescriptionInit | RTCIceCandidateInit }

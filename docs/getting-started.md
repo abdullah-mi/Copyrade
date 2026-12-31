@@ -15,6 +15,17 @@ installer from the same Windows account. Install over the existing copy to
 keep the PC registered. Check GitHub Releases for updates and install them
 manually.
 
+### Settings in the latest source build
+
+- In **Account**, click the pencil to edit your Copyrade name in the browser.
+  Return to Copyrade to see the change. For the PC name, use the pencil under
+  **Receive → This PC**.
+- Under **Settings → Transfers**, choose whether to copy a received file,
+  ask where to save it, or save automatically. **Default save location**
+  sets the folder for automatic saves and the starting folder for Save As.
+- To connect from Windows, open the web app on your phone and accept the
+  invitation from your PC. The phone appears while its browser is active.
+
 ### Uninstall or remove a PC
 
 Quit Copyrade from the tray, then go to **Settings → Apps → Installed apps**

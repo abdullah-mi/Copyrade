@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { DevelopmentConnection } from './index.js'
+import { DevelopmentConnection, startPresence } from './index.js'
 
 const code = '0123456789abcdef0123456789abcdef'
 
@@ -244,5 +244,62 @@ describe('DevelopmentConnection lifecycle', () => {
     channel.drain()
     await sending
     assert.deepEqual(channel.sent, ['next chunk'])
+  })
+})
+
+describe('Account presence', () => {
+  it('keeps a healthy receiver online and replaces a silent socket once', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] })
+    const messages: unknown[] = []
+    const disconnected = t.mock.fn()
+    const stop = startPresence({
+      authorize: async () => ({ url: 'wss://example.test', ticket: 'ticket' }),
+      heartbeat: () => 'ping',
+      sendOnOpen: true,
+      onMessage: (message) => messages.push(message.type),
+      onDisconnect: disconnected,
+    })
+    t.after(stop)
+    await Promise.resolve()
+    const first = FakeWebSocket.instances[0]
+    first.open()
+    first.onmessage?.(new MessageEvent('message', { data: '{"type":"ready"}' }))
+    for (let i = 0; i < 6; i++) {
+      t.mock.timers.tick(10_000)
+      first.onmessage?.(new MessageEvent('message', { data: 'pong' }))
+    }
+    assert.deepEqual(messages, ['ready'])
+    assert.equal(first.sent.length, 7)
+    assert.equal(first.closed, false)
+    t.mock.timers.tick(30_000)
+    assert.equal(first.closed, true)
+    first.onclose?.({ code: 1006 } as CloseEvent)
+    first.onmessage?.(new MessageEvent('message', { data: '{"type":"connect"}' }))
+    t.mock.timers.tick(1000)
+    await Promise.resolve()
+    assert.equal(disconnected.mock.callCount(), 1)
+    assert.deepEqual(messages, ['ready'])
+    assert.equal(FakeWebSocket.instances.length, 2)
+    FakeWebSocket.instances[1].onclose?.({ code: 4003 } as CloseEvent)
+    t.mock.timers.tick(60_000)
+    await Promise.resolve()
+    assert.equal(FakeWebSocket.instances.length, 2)
+  })
+
+  it('retries stalled tickets and cancels retries on cleanup', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const authorize = t.mock.fn(() => new Promise<{ url: string; ticket: string }>(() => {}))
+    const stop = startPresence({
+      authorize,
+      heartbeat: () => 'refresh',
+      onMessage: () => assert.fail(),
+      onDisconnect: () => {},
+    })
+    t.mock.timers.tick(15_000)
+    t.mock.timers.tick(1000)
+    assert.equal(authorize.mock.callCount(), 2)
+    stop()
+    t.mock.timers.tick(60_000)
+    assert.equal(authorize.mock.callCount(), 2)
   })
 })

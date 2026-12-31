@@ -10,7 +10,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
+import { DevelopmentConnection, startPresence, type ConnectionState } from '@copyrade/connection'
 import {
   BinaryTransferSender,
   MAX_FILE_BYTES,
@@ -252,7 +252,7 @@ function App() {
   }
 
   const refreshDevices = useCallback(async () => {
-    const epoch = deviceRefreshEpoch.current
+    const epoch = ++deviceRefreshEpoch.current
     const response = await fetch('/api/devices')
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
@@ -438,82 +438,35 @@ function App() {
 
   useEffect(() => {
     if (!session) return
-    let disposed = false
-    let socket: WebSocket | null = null
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-    let refreshTimer: ReturnType<typeof setInterval> | null = null
-    let retryDelay = 1_000
-
-    const connectPresence = async () => {
-      try {
-        const response = await fetch('/api/presence-ticket', { method: 'POST' })
+    let sharePresence = false
+    return startPresence({
+      async authorize(signal) {
+        sharePresence = false
+        const response = await fetch('/api/presence-ticket', { method: 'POST', signal })
         const authorization = (await response.json()) as { ticket?: string }
         if (!response.ok || !authorization.ticket) throw new Error('Presence unavailable')
-        if (disposed) return
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        socket = new WebSocket(`${protocol}//${location.host}/api/presence`, [
-          'copyrade-presence-v1',
-          authorization.ticket,
-        ])
-        let sharePresence = false
-        function refresh() {
-          if (socket?.readyState === WebSocket.OPEN) socket.send(sharePresence && senderId ? describeBrowser() : 'refresh')
-        }
-        socket.onopen = () => {
-          refreshTimer = setInterval(refresh, 10_000)
-        }
-        socket.onmessage = (event) => {
-          if (typeof event.data !== 'string' || event.data.length > 4096) return
-          try {
-            const message: unknown = JSON.parse(event.data)
-            if (message && typeof message === 'object' && 'type' in message && message.type === 'invite' &&
-                'deviceId' in message && typeof message.deviceId === 'string' &&
-                'expiresAt' in message && typeof message.expiresAt === 'number') {
-              receiveInvitation(message.deviceId, message.expiresAt, () => {
-                if (socket?.readyState === WebSocket.OPEN) socket.send('decline:' + message.deviceId)
-              })
-              return
-            }
-            if (
-              message &&
-              typeof message === 'object' &&
-              'type' in message &&
-              message.type === 'presence'
-            ) {
-              retryDelay = 1_000
-              if ('browserPresence' in message && message.browserPresence === true && !sharePresence) {
-                sharePresence = true
-                refresh()
-              }
-              void refreshDevices()
-            }
-          } catch {
-            socket?.close(1008, 'Invalid presence message')
+        return { url: protocol + '//' + location.host + '/api/presence', ticket: authorization.ticket }
+      },
+      heartbeat: () => sharePresence && senderId ? describeBrowser() : 'refresh',
+      onMessage(message, socket) {
+        const { deviceId, expiresAt } = message
+        if (message.type === 'invite' && typeof deviceId === 'string' && typeof expiresAt === 'number') {
+          receiveInvitation(deviceId, expiresAt, () => {
+            if (socket.readyState === WebSocket.OPEN) socket.send('decline:' + deviceId)
+          })
+        } else if (message.type === 'presence') {
+          if (message.browserPresence === true && !sharePresence) {
+            sharePresence = true
+            if (senderId && socket.readyState === WebSocket.OPEN) socket.send(describeBrowser())
           }
+          void refreshDevices().catch(() => undefined)
         }
-        socket.onclose = () => {
-          if (disposed) return
-          if (refreshTimer) clearInterval(refreshTimer)
-          refreshTimer = null
-          socket = null
-          reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-          retryDelay = Math.min(retryDelay * 2, 30_000)
-        }
-        socket.onerror = () => socket?.close()
-      } catch {
-        if (disposed) return
-        reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 30_000)
-      }
-    }
-
-    void connectPresence()
-    return () => {
-      disposed = true
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      if (refreshTimer) clearInterval(refreshTimer)
-      socket?.close(1000, 'Presence stopped')
-    }
+      },
+      onDisconnect() {
+        void refreshDevices().catch(() => undefined)
+      },
+    })
   }, [session, refreshDevices, senderId])
 
   useEffect(() => {
@@ -1091,6 +1044,7 @@ function App() {
       if (activeDeviceId === deviceId) {
         disconnectFromDevice()
       }
+      deviceRefreshEpoch.current += 1
       setDevices((current) => current.filter((device) => device.id !== deviceId))
       setDeviceMessage('Device removed.')
     } catch {
