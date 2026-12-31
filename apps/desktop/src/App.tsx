@@ -833,44 +833,52 @@ function App() {
           {page === 'settings' && (
             <section className="desktop-page" aria-labelledby="settings-title">
               <h2 id="settings-title">Settings</h2>
-              <div className="settings-list">
-                <button className="setting-row account-shortcut" type="button" onClick={() => navigate('account')}>
-                  Manage account <InterfaceIcon name="chevron" />
-                </button>
-                <AppearanceSetting theme={theme} onChange={changeTheme} oled />
-                <label className="setting-row">
-                  Start Copyrade when I sign in to Windows
-                  <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null || savingStartup}
-                    onChange={(event) => void handleLaunchAtLogin(event.target.checked)} />
-                </label>
-                {startupMessage && <p role="status" className="status status--error">{startupMessage}</p>}
-                <FilePreference mode={fileMode} onChange={(value) => {
-                  setFileMode(value)
-                  localStorage.setItem('copyrade:file-mode', value)
-                }} />
-                <label className="setting-row">
-                  Show received text and images
-                  <Checkbox checked={preview} onChange={(event) => {
-                    const enabled = event.target.checked
-                    setPreview(enabled)
-                    if (!enabled) setReceipt((last) => last && { ...last, text: undefined })
-                    localStorage.setItem('copyrade:preview', String(enabled))
-                  }} />
-                </label>
-                <label className="setting-row">
-                  Automatically check for updates
-                  <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
-                </label>
-                <div className="action-row">
-                  <button type="button" className="secondary-button" disabled={updates.checking}
-                    onClick={() => void updates.check()}>
-                    <InterfaceIcon name="refresh" /> {updates.checking ? 'Checking…' : 'Check for updates'}
+              <div className="desktop-settings settings-list">
+                <div className="desktop-settings-group">
+                  <button className="setting-row account-shortcut" type="button" onClick={() => navigate('account')}>
+                    Manage account <InterfaceIcon name="chevron" />
                   </button>
-                  <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
-                    <InterfaceIcon name="external" /> View releases
-                  </button>
+                  <AppearanceSetting theme={theme} onChange={changeTheme} oled />
                 </div>
-                <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
+                <div className="desktop-settings-group">
+                  <label className="setting-row">
+                    Start with Windows
+                    <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null || savingStartup}
+                      onChange={(event) => void handleLaunchAtLogin(event.target.checked)} />
+                  </label>
+                  {startupMessage && <p role="status" className="status status--error">{startupMessage}</p>}
+                  <FilePreference mode={fileMode} onChange={(value) => {
+                    setFileMode(value)
+                    localStorage.setItem('copyrade:file-mode', value)
+                  }} />
+                  <label className="setting-row">
+                    Show received text and images
+                    <Checkbox checked={preview} onChange={(event) => {
+                      const enabled = event.target.checked
+                      setPreview(enabled)
+                      if (!enabled) setReceipt((last) => last && { ...last, text: undefined })
+                      localStorage.setItem('copyrade:preview', String(enabled))
+                    }} />
+                  </label>
+                </div>
+
+                <section className="desktop-settings-group" aria-labelledby="updates-title">
+                  <h3 id="updates-title">Updates</h3>
+                  <label className="setting-row">
+                    Automatically check for updates
+                    <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
+                  </label>
+                  <div className="action-row">
+                    <button type="button" className="secondary-button" disabled={updates.checking}
+                      onClick={() => void updates.check()}>
+                      <InterfaceIcon name="refresh" /> {updates.checking ? 'Checking…' : 'Check for updates'}
+                    </button>
+                    <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
+                      <InterfaceIcon name="external" /> View releases
+                    </button>
+                  </div>
+                  <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
+                </section>
               </div>
               <section className="settings-group about-copyrade" aria-labelledby="about-title">
                 <h3 id="about-title">About</h3>

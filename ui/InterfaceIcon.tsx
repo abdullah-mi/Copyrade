@@ -29,6 +29,7 @@ const paths = {
   </g>,
   erase: <path d="m4 14 9-9a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L12 20H8l-4-3.2a2 2 0 0 1 0-2.8Zm3.8-3.8 7 7M12 20h8" />,
   refresh: <path d="M20 4v5h-5m5 0a8 8 0 1 0 0 7" />,
+  signOut: <path d="M12 8V4h8v16h-8v-4M3 12h12m-3-3 3 3-3 3" />,
   disconnect: <path d="M13 15H3V4h17v8M10 15v4m-4 0h7m3-4 5 5m0-5-5 5" />,
   connect: <path d="M13 15H3V4h17v8M10 15v4m-4 0h7m3-2 2 2 4-4" />,
   edit: <path d="m5 13 10-10 3 3L8 16l-4 1 1-4Zm8-8 3 3M4 21h16" />,

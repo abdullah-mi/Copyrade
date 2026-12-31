@@ -110,7 +110,7 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
           Manage account
         </button>
         <button type="button" className="secondary-button danger-button" onClick={() => dialog.current?.showModal()}>
-          <InterfaceIcon name="disconnect" />
+          <InterfaceIcon name="signOut" />
           Sign out
         </button>
       </div>

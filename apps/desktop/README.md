@@ -77,7 +77,7 @@ installer. Automatic checks run at startup and daily if enabled. Use
 - Closing the window keeps the receiver online in the Windows notification
   area. Click the tray icon to restore it or use **Quit Copyrade** to stop it.
 
-The optional **Start Copyrade when I sign in to Windows** setting launches the
+The optional **Start with Windows** setting launches the
 receiver directly into the notification area. In a source build, the Windows
 startup entry points to the current checkout and Electron executable. Disable
 the setting before moving or deleting the checkout. Packaged builds will
@@ -104,7 +104,7 @@ an unsigned internal test build, not a public release. Forge packages a staged
 copy containing the compiled receiver, renderer, and selected icons; source,
 private notes, and development credentials are not included.
 
-Before installing it, turn off **Start Copyrade when I sign in to Windows** in
+Before installing it, turn off **Start with Windows** in
 the source-run receiver and quit that receiver from the tray. Install the new
 build and open Copyrade from the Start menu. The installed app uses a different
 Windows app-data directory from the source-run receiver, so approve the PC in
