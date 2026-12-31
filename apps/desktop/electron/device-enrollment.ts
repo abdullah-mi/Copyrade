@@ -175,7 +175,12 @@ export class DeviceEnrollmentManager {
           }
         }
         if (!response.ok) throw new Error('Credential validation failed')
-        return { enrolled: true, device: credential.device }
+        const body = await readResponseBody(response)
+        const updated = { ...credential, device: body.device }
+        if (!isStoredCredential(updated) || updated.device.id !== credential.device.id) {
+          throw new Error('Device status did not match the saved registration.')
+        }
+        return { enrolled: true, device: updated.device }
       } catch {
         return {
           enrolled: true,

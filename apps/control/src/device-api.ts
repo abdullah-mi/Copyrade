@@ -161,6 +161,15 @@ export async function routeDeviceApiRequest(
   }
 
   const deviceMatch = url.pathname.match(/^\/api\/devices\/([0-9a-f-]{36})$/i)
+  if (deviceMatch && request.method === 'PATCH') {
+    if (!hasTrustedOrigin(request, origin)) return errorResponse('INVALID_ORIGIN', 403)
+    const body = await readJson(request)
+    if (!body) return errorResponse('INVALID_REQUEST', 400)
+    const result = await service.rename(userId, deviceMatch[1], body.name)
+    if (!result.ok) return errorResponse(result.error, result.error === 'NOT_FOUND' ? 404 : 400)
+    return jsonResponse({ name: result.name })
+  }
+
   if (deviceMatch && request.method === 'DELETE') {
     if (!hasTrustedOrigin(request, origin)) return errorResponse('INVALID_ORIGIN', 403)
     const revoked = await service.revoke(userId, deviceMatch[1])

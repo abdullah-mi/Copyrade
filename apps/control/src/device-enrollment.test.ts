@@ -76,6 +76,13 @@ class MemoryDeviceRepository implements DeviceRepository {
     ) ?? null
   }
 
+  async renameDevice(userId: string, deviceId: string, name: string) {
+    const device = await this.findOwnedDevice(userId, deviceId)
+    if (!device) return false
+    device.name = name
+    return true
+  }
+
   async revokeDevice(userId: string, deviceId: string, revokedAt: number) {
     const device = this.devices.find(
       (candidate) =>
@@ -140,7 +147,16 @@ describe('device enrollment', () => {
 
     const devices = await service.list('user-1')
     assert.equal(devices.length, 1)
-    assert.equal(await service.revoke('user-1', devices[0].id), true)
+    const deviceId = devices[0].id
+    assert.deepEqual(await service.rename('user-2', deviceId, 'Work PC'), { ok: false, error: 'NOT_FOUND' })
+    assert.deepEqual(await service.rename('user-1', deviceId, '  '), { ok: false, error: 'INVALID_DEVICE_NAME' })
+    assert.deepEqual(await service.rename('user-1', deviceId, 'x'.repeat(65)), { ok: false, error: 'INVALID_DEVICE_NAME' })
+    assert.equal((await service.list('user-1'))[0].name, 'Home PC')
+    assert.deepEqual(await service.rename('user-1', deviceId, '  Office   PC  '), { ok: true, name: 'Office PC' })
+    assert.equal((await service.list('user-1'))[0].name, 'Office PC')
+    assert.equal((await service.authenticateDevice(exchanged.token))?.name, 'Office PC')
+    assert.equal(await service.revoke('user-1', deviceId), true)
+    assert.deepEqual(await service.rename('user-1', deviceId, 'Office PC'), { ok: false, error: 'NOT_FOUND' })
     assert.deepEqual(await service.list('user-1'), [])
     assert.equal(await service.authenticateDevice(exchanged.token), null)
   })
