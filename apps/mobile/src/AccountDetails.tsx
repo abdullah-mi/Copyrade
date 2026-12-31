@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { authClient } from './auth-client'
 import { InterfaceIcon } from './InterfaceIcon'
 import { RemovalConfirmation } from './RemovalConfirmation'
@@ -13,6 +13,8 @@ const providerNames = new Map([
 
 function ProviderIdentity({ method }: { method: SignInMethod }) {
   const [identity, setIdentity] = useState('')
+  const viewport = useRef<HTMLSpanElement>(null)
+  const text = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
     if (method.providerId !== 'github' && method.providerId !== 'google') return
@@ -32,7 +34,31 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
     return () => request.abort()
   }, [method.id, method.providerId])
 
-  return identity ? <span className="provider-identity" title={identity}>{identity}</span> : null
+  useEffect(() => {
+    const box = viewport.current
+    const content = text.current
+    if (!box || !content) return
+
+    function measure() {
+      if (!box || !content) return
+      const overflow = Math.ceil(content.getBoundingClientRect().width - box.clientWidth)
+      box.dataset.scrolling = String(overflow > 0)
+      box.style.setProperty('--label-overflow', `${-overflow}px`)
+    }
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    observer.observe(content)
+    measure()
+    return () => observer.disconnect()
+  }, [identity])
+
+  return identity ? (
+    <span className="provider-identity" ref={viewport} title={identity}>
+      <span className="provider-identity-text" ref={text}>{identity}</span>
+      <span className="provider-ellipsis" aria-hidden="true">…</span>
+    </span>
+  ) : null
 }
 
 export function AccountDetails({ name, email }: { name: string; email: string }) {
