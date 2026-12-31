@@ -1224,7 +1224,8 @@ function App() {
           )}
           {headerPanel === 'account' && (
             <section className="header-panel header-panel--account" id="account-panel" aria-labelledby="account-title">
-              <AccountDetails name={session.user.name} email={session.user.email} />
+              <AccountDetails name={session.user.name} email={session.user.email}
+                onRename={(name) => setSession({ ...session, user: { ...session.user, name } })} />
               <button type="button" className="secondary-button compact-button"
                 onClick={() => void handleSignOut()} disabled={authStatus !== 'idle'}>
                 {authStatus === 'signing-out' ? 'Signing out…' : 'Sign out'}

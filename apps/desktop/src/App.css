@@ -332,7 +332,7 @@ input:focus-visible {
   justify-content: space-between;
   gap: 0.9rem;
   color: var(--heading);
-  font-size: 0.875rem;
+  font-size: 0.95rem;
   cursor: pointer;
 }
 
@@ -563,29 +563,53 @@ input:focus-visible {
   font-weight: 600;
 }
 
-.file-dropdown { position: relative; margin-left: auto; }
-.file-dropdown select {
-  appearance: none;
-  padding: 0.48rem 2.1rem 0.48rem 0.75rem;
-  color: var(--heading);
-  background: var(--secondary-hover);
-  border: 1px solid transparent;
-  border-radius: 0.3rem;
-  cursor: pointer;
-  font-size: 0.875rem;
+.file-trigger {
+  anchor-name: --file-trigger;
+  margin-left: auto;
+  min-width: 11.5rem;
+  justify-content: space-between;
   font-weight: 500;
 }
-.file-dropdown svg {
-  position: absolute;
-  top: 50%;
-  right: 0.55rem;
-  width: 1rem;
-  height: 1rem;
-  transform: translateY(-50%);
-  pointer-events: none;
+.file-options {
+  position: fixed;
+  position-anchor: --file-trigger;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  margin: 0.25rem 0;
+  min-width: anchor-size(width);
+  padding: 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
 }
-.file-dropdown select:hover { border-color: var(--border); }
-.file-dropdown select:focus-visible { outline: 2px solid var(--focus); }
+.file-options button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: none;
+  border-radius: 0.25rem;
+  color: var(--heading);
+  background: transparent;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.file-options button[aria-pressed=true] { color: var(--focus); }
+.file-options button svg { width: 1rem; height: 1rem; }
+.file-options button:hover, .file-options button:focus-visible { background: var(--secondary-hover); }
+.file-options button:active { background: var(--navigation-press); transform: scale(0.98); }
+.file-choice:has(:popover-open) svg { transform: rotate(180deg); }
+.file-choice { margin-bottom: 0.9rem; }
+.settings-group :is(.muted, .status), .last-receipt time {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.settings-group .status--error { color: var(--error); }
+.last-receipt time { display: block; margin-top: 0.3rem; }
 .status[data-current='true'] { color: var(--success); }
 .checkbox-control:has(input:disabled) { opacity: 0.5; }
 .desktop-content::-webkit-scrollbar,
@@ -711,8 +735,25 @@ input:focus-visible {
   color: var(--muted);
 }
 
-.danger-button {
-  color: var(--error);
+.danger-button { color: var(--error); }
+.secondary-button.danger-button:not(:disabled):active {
+  background: var(--danger-pressed);
+  color: white;
+}
+.sign-out-confirmation {
+  margin: auto;
+  width: min(90vw, 22rem);
+  padding: 1.35rem;
+  color: var(--heading);
+  background: var(--surface);
+  border-radius: 0.55rem;
+}
+.sign-out-confirmation::backdrop { background: rgb(0 0 0 / 55%); }
+.sign-out-confirmation .action-row { justify-content: flex-end; margin-top: 1.25rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .sign-out-confirmation[open], .sign-out-confirmation[open]::backdrop,
+  .file-options:popover-open { animation: reveal-page 150ms ease-out; }
+  .file-trigger svg, .file-options button { transition: transform 120ms ease, background-color 120ms ease; }
 }
 
 .about-copyrade {

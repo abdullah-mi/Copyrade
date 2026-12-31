@@ -8,6 +8,7 @@ import { useTheme, type Theme } from '../../../ui/useTheme'
 import { Checkbox } from '../../../ui/Checkbox'
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
 import { useUpdates } from './useUpdates'
+import { FilePreference } from './FilePreference'
 import { DesktopAccount } from './DesktopAccount'
 import type { RegisteredPC } from './electron-api'
 import { version } from '../package.json'
@@ -736,11 +737,10 @@ function App() {
               {connectionError && <p role="alert" className="status status--error">{connectionError}</p>}
 
               <section className="received" aria-labelledby="received-title">
-                <h3 id="received-title">
-                  {receipt ? <DeliveryTime key={receipt.at} deliveredAt={receipt.at} label="Received" /> : 'Received'}
-                </h3>
+                <h3 id="received-title">Received</h3>
                 {receipt && (
                   <div className="last-receipt">
+                    <DeliveryTime key={receipt.at} deliveredAt={receipt.at} label="" />
                     <div className="receipt-summary">
                       <InterfaceIcon name={receipt.kind === 'text' ? 'text' : 'picture'} />
                       <div>
@@ -805,24 +805,10 @@ function App() {
                 {startupMessage && <p role="status" className="muted">{startupMessage}</p>}
               </div>
               <section className="settings-group receive-settings">
-                <label className="file-choice">
-                  <span>Received files</span>
-                  <span className="file-dropdown">
-                    <select value={fileMode} aria-describedby="file-mode-help" onChange={(event) => {
-                      const value = event.target.value as FileMode
-                      setFileMode(value)
-                      localStorage.setItem('copyrade:file-mode', value)
-                    }}>
-                      <option value="clipboard">Copy to clipboard</option>
-                      <option value="ask">Ask where to save</option>
-                      <option value="download">Save to Downloads</option>
-                    </select>
-                    <InterfaceIcon name="chevron" />
-                  </span>
-                </label>
-                <p className="muted" id="file-mode-help">{fileMode === 'clipboard'
-                  ? 'Paste in File Explorer within an hour, before copying another file or quitting Copyrade'
-                  : fileMode === 'ask' ? 'Choose where to save each file' : 'Automatically save files to Downloads'}</p>
+                <FilePreference mode={fileMode} onChange={(value) => {
+                  setFileMode(value)
+                  localStorage.setItem('copyrade:file-mode', value)
+                }} />
                 <label className="startup-setting">
                   Show received text and images
                   <Checkbox checked={preview} onChange={(event) => {

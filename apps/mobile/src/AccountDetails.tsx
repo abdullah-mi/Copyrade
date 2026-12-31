@@ -28,7 +28,7 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
       if (method.providerId === 'github' && 'login' in profile && typeof profile.login === 'string' && profile.login) {
         setIdentity(`@${profile.login}`)
       } else if (method.providerId === 'google' && data.user.emailVerified && data.user.email) {
-        setIdentity(data.user.email)
+        setIdentity('name' in profile && typeof profile.name === 'string' && profile.name.trim() || data.user.email)
       }
     }).catch(() => undefined)
     return () => request.abort()
@@ -61,7 +61,9 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
   ) : null
 }
 
-export function AccountDetails({ name, email }: { name: string; email: string }) {
+export function AccountDetails({ name, email, onRename }: { name: string; email: string; onRename(name: string): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [methods, setMethods] = useState<SignInMethod[] | 'unavailable' | null>(null)
   const [confirmation, setConfirmation] = useState<SignInMethod | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -113,7 +115,34 @@ export function AccountDetails({ name, email }: { name: string; email: string })
       <div className="account-profile">
         <span className="profile-icon"><InterfaceIcon name="account" /></span>
         <div>
-          {name && <strong>{name}</strong>}
+          {draft === null ? (
+            <button type="button" className="profile-rename" aria-label="Edit Copyrade name" onClick={() => setDraft(name)}>
+              <strong>{name || 'Copyrade account'}</strong> <InterfaceIcon name="edit" />
+            </button>
+          ) : (
+            <form className="profile-edit" onSubmit={async (event) => {
+              event.preventDefault()
+              const value = draft.trim()
+              if (!value || saving) return
+              setSaving(true)
+              setMessage('')
+              try {
+                const result = await authClient.updateUser({ name: value })
+                if (result.error) throw new Error()
+                onRename(value)
+                setDraft(null)
+              } catch {
+                setMessage('Could not save your name')
+              } finally {
+                setSaving(false)
+              }
+            }}>
+              <input autoFocus aria-label="Copyrade name" maxLength={64} value={draft}
+                onChange={(event) => setDraft(event.target.value)} disabled={saving} />
+              <button type="submit" className="secondary-button compact-button" disabled={saving || !draft.trim()}>Save</button>
+              <button type="button" className="secondary-button compact-button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+            </form>
+          )}
           <span className="profile-email">{email}</span>
         </div>
       </div>

@@ -14,7 +14,7 @@ type PendingEnrollment = {
 
 type RegisteredDevice = { id: string; name: string; platform: 'windows'; createdAt: number }
 type AccountDevice = RegisteredDevice & { online: boolean }
-type AccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string }
+type AccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string; googleName?: string }
 type DeviceActionFailure = { ok: false; error: string }
 
 type StoredCredential = {
@@ -227,12 +227,16 @@ export class DeviceEnrollmentManager {
         return { ok: false, error: 'Account details are unavailable here. Open your account in the browser' }
       }
       if (!response.ok) throw new Error('Account details unavailable')
-      const { name, email, providers, githubLogin } = await readResponseBody(response)
+      const { name, email, providers, githubLogin, googleName } = await readResponseBody(response)
       if (typeof name !== 'string' || typeof email !== 'string' ||
         !Array.isArray(providers) || !providers.every((provider) => typeof provider === 'string')) {
         throw new Error('Invalid account details')
       }
-      return { ok: true, account: { name, email, providers, githubLogin: typeof githubLogin === 'string' ? githubLogin : undefined } }
+      return { ok: true, account: {
+        name, email, providers,
+        githubLogin: typeof githubLogin === 'string' ? githubLogin : undefined,
+        googleName: typeof googleName === 'string' ? googleName : undefined,
+      } }
     } catch {
       return { ok: false, error: 'Could not load account details' }
     }

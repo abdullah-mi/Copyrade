@@ -35,6 +35,22 @@ export async function githubUsername(id: string | undefined, request = fetch) {
   }
 }
 
+async function providerLabel(env: AuthEnvironment, userId: string, account?: {
+  id: string; providerId: string; accountId: string
+}) {
+  if (!account) return
+  try {
+    const info = await createAuth(env).api.accountInfo({ query: { userId, accountId: account.id } })
+    if (info.account.id !== account.id || info.account.providerId !== account.providerId) return
+    const data = info.data as Record<string, unknown>
+    const label = account.providerId === 'github' ? data.login : data.name
+    if (typeof label === 'string' && label.trim()) return label.trim().slice(0, 100)
+  } catch {
+    // Expired provider grants should not block the rest of the account view.
+  }
+  if (account.providerId === 'github') return githubUsername(account.accountId)
+}
+
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   const contentType = request.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().startsWith('application/json')) return null
@@ -109,15 +125,19 @@ async function routeDeviceSession(
     const [profile, accounts] = await Promise.all([
       env.DB.prepare('SELECT name, email FROM "user" WHERE id = ?')
         .bind(userId).first<{ name: string; email: string }>(),
-      env.DB.prepare('SELECT providerId, accountId FROM "account" WHERE userId = ? ORDER BY providerId')
-        .bind(userId).all<{ providerId: string; accountId: string }>(),
+      env.DB.prepare('SELECT id, providerId, accountId FROM "account" WHERE userId = ? ORDER BY providerId')
+        .bind(userId).all<{ id: string; providerId: string; accountId: string }>(),
     ])
     if (!profile) return errorResponse('NOT_FOUND', 404)
+    const [githubLogin, googleName] = await Promise.all(['github', 'google'].map((provider) =>
+      providerLabel(env, userId, accounts.results.find((row) => row.providerId === provider)),
+    ))
     return jsonResponse({
       name: profile.name,
       email: profile.email,
       providers: [...new Set(accounts.results.map(({ providerId }) => providerId))],
-      githubLogin: await githubUsername(accounts.results.find((row) => row.providerId === 'github')?.accountId),
+      githubLogin,
+      googleName,
     })
   }
 

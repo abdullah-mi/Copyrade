@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 
 type SignOut = Window['copyrade']['device']['signOut']
@@ -14,7 +14,7 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
   const [account, setAccount] = useState<Account | null>(null)
   const [profileError, setProfileError] = useState('')
   const [signOutError, setSignOutError] = useState('')
-  const [confirming, setConfirming] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const [signingOut, setSigningOut] = useState(false)
 
   useEffect(() => {
@@ -63,7 +63,13 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
           <div className="account-device">
             <span className="account-avatar"><InterfaceIcon name="account" /></span>
             <div className="identity-copy">
-              <h3>{account.name || 'Copyrade account'}</h3>
+              <div className="device-name">
+                <h3>{account.name || 'Copyrade account'}</h3>
+                <button type="button" className="icon-button rename-button" aria-label="Edit name in browser"
+                  title="Edit name in browser" onClick={() => onManage('account')}>
+                  <InterfaceIcon name="edit" />
+                </button>
+              </div>
               <p className="muted">{account.email}</p>
             </div>
           </div>
@@ -80,7 +86,7 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
                       <strong>{providerLabels.get(provider) ?? provider}</strong>
                       <span className="muted">
                         {provider === 'github' && account.githubLogin ? '@' + account.githubLogin
-                          : account.email}
+                          : provider === 'google' && account.googleName ? account.googleName : account.email}
                       </span>
                     </div>
                     {(provider === 'github' || provider === 'google') && account.providers.length > 1 && (
@@ -103,26 +109,24 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
           <InterfaceIcon name="external" />
           Manage account
         </button>
-        {!confirming && (
-          <button type="button" className="secondary-button" onClick={() => setConfirming(true)}>
-            <InterfaceIcon name="disconnect" />
-            Sign out
-          </button>
-        )}
+        <button type="button" className="secondary-button danger-button" onClick={() => dialog.current?.showModal()}>
+          <InterfaceIcon name="disconnect" />
+          Sign out
+        </button>
       </div>
-      {confirming && (
-        <div className="sign-out-confirmation" role="group" aria-label="Confirm sign out">
-          <h3>Sign out of this PC?</h3>
-          <p className="status">This PC will be removed from your account and will stop receiving transfers</p>
+      <dialog ref={dialog} className="sign-out-confirmation" aria-labelledby="sign-out-title"
+        aria-describedby="sign-out-body" onClose={() => setSignOutError('')}
+        onCancel={(event) => { if (signingOut) event.preventDefault() }}>
+          <h3 id="sign-out-title">Sign out of this PC?</h3>
+          <p className="status" id="sign-out-body">This PC will be removed from your account and will stop receiving transfers</p>
           {signOutError && <p className="status status--error" role="alert">{signOutError}</p>}
           <div className="action-row">
             <button type="button" className="secondary-button" disabled={signingOut}
-              onClick={() => { setConfirming(false); setSignOutError('') }}>Cancel</button>
+              onClick={() => dialog.current?.close()}>Cancel</button>
             <button type="button" className="secondary-button danger-button" disabled={signingOut}
               onClick={() => void signOut()}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
           </div>
-        </div>
-      )}
+      </dialog>
     </>
   )
 }

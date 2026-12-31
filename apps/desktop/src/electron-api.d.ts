@@ -93,7 +93,7 @@ type PresenceTicketResult =
   | { ok: false; error: string }
 
 export type RegisteredPC = EnrolledDevice & { online: boolean }
-type DesktopAccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string }
+type DesktopAccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string; googleName?: string }
 type DeviceActionFailure = { ok: false; error: string }
 
 declare global {

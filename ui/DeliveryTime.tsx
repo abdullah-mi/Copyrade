@@ -43,5 +43,5 @@ export function DeliveryTime({ deliveredAt, label }: { deliveredAt: number; labe
   }
 
   const date = new Date(deliveredAt)
-  return <time dateTime={date.toISOString()} title={date.toLocaleString()}>{label} {description}</time>
+  return <time dateTime={date.toISOString()} title={date.toLocaleString()}>{label ? label + ' ' : ''}{!label && elapsed >= HOUR ? timeFormat.format(deliveredAt) : description}</time>
 }
