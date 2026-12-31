@@ -197,7 +197,10 @@ button:disabled {
   width: 100%;
   padding: 0.75rem;
   padding-bottom: 3.25rem;
-  resize: vertical;
+  resize: none;
+  overflow-y: auto;
+  min-height: 8rem;
+  overscroll-behavior-y: contain;
   border: 1px solid var(--border);
   border-radius: 0.4rem;
   color: var(--heading);
@@ -210,6 +213,12 @@ button:disabled {
   position: absolute;
   inset-inline-end: 0.55rem;
   inset-block-end: 0.55rem;
+}
+
+.erase-control .icon-button {
+  border-color: var(--border);
+  border-radius: 0.35rem;
+  background: var(--secondary-hover);
 }
 
 .erase-control .setting-tooltip {
@@ -589,15 +598,20 @@ button:disabled {
   cursor: pointer;
 }
 
-.auto-connect-setting input {
-  appearance: none;
+.auto-connect-setting + .auto-connect-setting {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.checkbox-control {
   position: relative;
   display: grid;
   place-content: center;
   flex-shrink: 0;
   width: 1.5rem;
   height: 1.5rem;
-  margin: 0;
   margin-inline-start: auto;
   border: 1px solid var(--muted);
   border-radius: 2px;
@@ -606,36 +620,45 @@ button:disabled {
   cursor: pointer;
 }
 
-.auto-connect-setting input:checked {
+.checkbox-control input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.checkbox-control:has(input:checked) {
   color: #fff;
   border-color: var(--checkbox-selected);
-}
-
-.auto-connect-setting input::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-  border-radius: 50%;
   background: var(--checkbox-selected);
-  transform: scale(0);
 }
 
-.auto-connect-setting input:checked::before {
-  transform: scale(1.5);
+.checkbox-ripple {
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--heading);
+  pointer-events: none;
+  opacity: 0;
 }
 
-.auto-connect-setting input::after {
+.checkbox-control::after {
   position: relative;
   content: '';
-  width: 0.65rem;
-  height: 0.35rem;
-  border-left: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
+  width: 0.7rem;
+  height: 0.39rem;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
   opacity: 0;
   transform: translateY(-1px) rotate(-45deg);
 }
 
-.auto-connect-setting input:checked::after {
+.checkbox-control:has(input:checked)::after {
   opacity: 1;
 }
 
@@ -709,7 +732,7 @@ button:disabled {
 }
 
 .theme-options input:focus-visible + span,
-.auto-connect-setting input:focus-visible {
+.checkbox-control:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -719,12 +742,8 @@ button:disabled {
     transition: transform 380ms cubic-bezier(0.25, 0.8, 0.25, 1);
   }
 
-  .auto-connect-setting input::before {
-    transition: transform 210ms cubic-bezier(0.2, 0.8, 0.3, 1);
-  }
-
-  .auto-connect-setting input:checked::after {
-    transition: opacity 90ms 105ms ease-out;
+  .checkbox-control {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
   }
 }
 
@@ -1005,6 +1024,10 @@ button:disabled {
   border-color: var(--danger-pressed);
   color: white;
   background: var(--danger-pressed);
+}
+
+.disconnect-actions {
+  justify-content: flex-end;
 }
 
 .transfer-feedback:empty {
