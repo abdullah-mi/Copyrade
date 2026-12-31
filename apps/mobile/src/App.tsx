@@ -138,6 +138,7 @@ function App() {
   const [isRenamingDevice, setIsRenamingDevice] = useState(false)
   const [showAutoConnectHelp, setShowAutoConnectHelp] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const dialogHeading = useRef<HTMLHeadingElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const textField = useRef<HTMLTextAreaElement>(null)
@@ -208,7 +209,10 @@ function App() {
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
-    if (dialogOpen && !dialog.open) dialog.showModal()
+    if (dialogOpen && !dialog.open) {
+      dialog.showModal()
+      dialogHeading.current?.focus({ preventScroll: true })
+    }
     if (!dialogOpen && dialog.open) dialog.close()
   }, [dialogOpen])
 
@@ -1254,7 +1258,7 @@ function App() {
                 <span className="panel-device-icon">
                   <InterfaceIcon name={panel?.kind === 'disconnect-all' ? 'disconnect' : 'computer'} />
                 </span>
-                <h2 id="panel-title">
+                <h2 id="panel-title" ref={dialogHeading} tabIndex={-1}>
                   {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?'
                     : panel?.kind === 'rename' ? 'Rename PC' : managedDevice?.name ?? 'Device'}
                 </h2>
@@ -1366,15 +1370,14 @@ function App() {
                   <InterfaceIcon name="refresh" />
                 </button>
               </div>
-              {canDisconnect && (
-                <div className="disconnect-control">
-                  <button type="button" className="icon-button disconnect-button" onClick={requestDisconnectAll}
-                    aria-label="Disconnect from all devices" aria-haspopup={confirmDisconnectAll ? 'dialog' : undefined}>
-                    <InterfaceIcon name="disconnect" />
-                  </button>
-                  <span className="setting-tooltip" aria-hidden="true">Disconnect from all devices</span>
-                </div>
-              )}
+              <div className="disconnect-control">
+                <button type="button" className="icon-button disconnect-button" onClick={requestDisconnectAll}
+                  disabled={!canDisconnect} aria-label="Disconnect from all devices"
+                  aria-haspopup={confirmDisconnectAll ? 'dialog' : undefined}>
+                  <InterfaceIcon name="disconnect" />
+                </button>
+                <span className="setting-tooltip" aria-hidden="true">Disconnect from all devices</span>
+              </div>
             </div>
             {devices.length === 0 ? (
               <p>No Windows devices registered</p>
