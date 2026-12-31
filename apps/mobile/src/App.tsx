@@ -965,8 +965,10 @@ function App() {
 
     try {
       const enrollmentCode = new URL(location.href).searchParams.get('enroll')
-      const unlink = new URL(location.href).searchParams.get('unlink')
-      const accountPath = '/app?panel=account' + (unlink === 'google' || unlink === 'github' ? '&unlink=' + unlink : '')
+      const params = new URL(location.href).searchParams
+      const unlink = params.get('unlink')
+      const accountPath = '/app?panel=account' + (unlink === 'google' || unlink === 'github' ? '&unlink=' + unlink
+        : params.get('edit') === 'name' ? '&edit=name' : '')
       const callbackURL = enrollmentCode
         ? `/app?enroll=${encodeURIComponent(enrollmentCode)}`
         : panel?.kind === 'account' ? accountPath : '/app'

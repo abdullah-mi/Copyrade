@@ -21,6 +21,8 @@ const SYSTEM_OPEN_LINK_CHANNEL = 'system:open-link'
 
 contextBridge.exposeInMainWorld('copyrade', {
   files: {
+    getFolder: () => ipcRenderer.invoke('file:get-folder'),
+    chooseFolder: () => ipcRenderer.invoke('file:choose-folder'),
     savePhoto: (filename: string, bytes: Uint8Array, mode: 'clipboard' | 'download' | 'ask'): Promise<unknown> =>
       ipcRenderer.invoke(FILE_SAVE_CHANNEL, filename, bytes, mode),
   },
@@ -49,7 +51,7 @@ contextBridge.exposeInMainWorld('copyrade', {
     setWindowAppearance: (appearance: 'light' | 'dark'): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_WINDOW_APPEARANCE_CHANNEL, appearance),
     checkUpdates: (): Promise<string> => ipcRenderer.invoke('system:check-updates'),
-    openLink: (link: 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<unknown> =>
+    openLink: (link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_OPEN_LINK_CHANNEL, link),
     getLoginItemStatus: (): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_LOGIN_ITEM_STATUS_CHANNEL),

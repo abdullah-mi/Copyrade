@@ -63,7 +63,8 @@ function ProviderIdentity({ method, email }: { method: SignInMethod; email: stri
 }
 
 export function AccountDetails({ name, email, onRename }: { name: string; email: string; onRename(name: string): void }) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('edit') === 'name' ? name : null)
   const [saving, setSaving] = useState(false)
   const [methods, setMethods] = useState<SignInMethod[] | 'unavailable' | null>(null)
   const [confirmation, setConfirmation] = useState<SignInMethod | null>(null)
@@ -71,6 +72,11 @@ export function AccountDetails({ name, email, onRename }: { name: string; email:
   const [message, setMessage] = useState('')
 
   useEffect(() => {
+    const accountUrl = new URL(location.href)
+    if (accountUrl.searchParams.has('edit')) {
+      accountUrl.searchParams.delete('edit')
+      history.replaceState(history.state, '', accountUrl)
+    }
     const request = new AbortController()
     void authClient.listAccounts({ fetchOptions: { signal: request.signal } }).then(({ data, error }) => {
       if (request.signal.aborted) return
@@ -117,7 +123,7 @@ export function AccountDetails({ name, email, onRename }: { name: string; email:
         <span className="profile-icon"><InterfaceIcon name="account" /></span>
         <div>
           {draft === null ? (
-            <button type="button" className="profile-rename" aria-label="Edit Copyrade name" onClick={() => setDraft(name)}>
+            <button type="button" className="profile-rename" aria-label="Edit Copyrade name" title="Edit name" onClick={() => setDraft(name)}>
               <strong>{name || 'Copyrade account'}</strong> <InterfaceIcon name="edit" />
             </button>
           ) : (

@@ -14,6 +14,7 @@ import {
 } from 'electron'
 import type { IpcMainInvokeEvent, WebFrameMain } from 'electron'
 import { join } from 'node:path'
+import { SaveFolder } from './save-folder.js'
 import { checkWindowsRelease } from './updates.js'
 import { ClipboardFiles, downloadPhoto, savePhotoFile, validatePhotoFile } from './photo-file.js'
 import { pathToFileURL } from 'node:url'
@@ -53,6 +54,8 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
 let savingPhoto = false
+let pickingFolder = false
+const saveFolder = new SaveFolder(app.getPath('userData'), app.getPath('downloads'))
 const clipboardFiles = new ClipboardFiles(join(app.getPath('userData'), 'clipboard-files'))
 const deviceEnrollment = new DeviceEnrollmentManager()
 
@@ -246,6 +249,30 @@ async function createTray(): Promise<void> {
 
 ipcMain.handle(CLIPBOARD_WRITE_CHANNEL, writeClipboardText)
 ipcMain.handle(CLIPBOARD_WRITE_IMAGE_CHANNEL, writeClipboardImage)
+ipcMain.handle('file:get-folder', (event) => {
+  if (!isTrustedSender(event.senderFrame)) throw new Error('Untrusted folder request')
+  return saveFolder.get()
+})
+
+ipcMain.handle('file:choose-folder', async (event) => {
+  const window = mainWindow
+  if (!window || !isTrustedSender(event.senderFrame) || pickingFolder) return null
+  pickingFolder = true
+  try {
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Choose default save location',
+      defaultPath: await saveFolder.get().catch(() => app.getPath('downloads')),
+      properties: ['openDirectory'],
+    })
+    const path = result.filePaths[0]
+    if (result.canceled || !path) return null
+    await saveFolder.set(path)
+    return path
+  } finally {
+    pickingFolder = false
+  }
+})
+
 ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknown, mode: unknown) => {
   const window = mainWindow
   if (!window || !isTrustedSender(event.senderFrame)) {
@@ -264,13 +291,13 @@ ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknow
       return { ok: true, byteLength: file.bytes.byteLength }
     }
     if (mode === 'download') {
-      await downloadPhoto(app.getPath('downloads'), file.filename, file.bytes)
+      await downloadPhoto(await saveFolder.get(), file.filename, file.bytes)
       return { ok: true, byteLength: file.bytes.byteLength }
     }
     if (mode !== 'ask') return clipboardWriteFailure('INVALID_PAYLOAD', 'Unknown file action')
     const destination = await dialog.showSaveDialog(window, {
       title: 'Save received photo',
-      defaultPath: join(app.getPath('downloads'), file.filename),
+      defaultPath: join(await saveFolder.get(), file.filename),
     })
     if (destination.canceled || !destination.filePath) {
       return clipboardWriteFailure('WRITE_FAILED', 'The file was not saved.')
@@ -360,6 +387,7 @@ ipcMain.handle(SYSTEM_OPEN_LINK_CHANNEL, async (event, link: unknown) => {
   if (!isTrustedSender(event.senderFrame)) return false
   try {
     if (link === 'account') await deviceEnrollment.openAccount()
+    else if (link === 'edit-name') await deviceEnrollment.openAccount('edit-name')
     else if (link === 'unlink-google' || link === 'unlink-github') {
       await deviceEnrollment.openAccount(link === 'unlink-google' ? 'google' : 'github')
     }

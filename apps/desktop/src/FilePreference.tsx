@@ -4,7 +4,7 @@ import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 const choices = [
   ['clipboard', 'Copy to clipboard'],
   ['ask', 'Ask where to save'],
-  ['download', 'Save to Downloads'],
+  ['download', 'Save automatically'],
 ] as const
 
 type FileMode = typeof choices[number][0]

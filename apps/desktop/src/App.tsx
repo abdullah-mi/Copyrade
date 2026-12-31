@@ -9,6 +9,7 @@ import { useTheme, type Theme } from '../../../ui/useTheme'
 import { Checkbox } from '../../../ui/Checkbox'
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
 import { useUpdates } from './useUpdates'
+import { SaveLocation } from './SaveLocation'
 import { FilePreference } from './FilePreference'
 import { DesktopAccount } from './DesktopAccount'
 import type { RegisteredPC } from './electron-api'
@@ -70,6 +71,12 @@ function ImagePreview({ file }: { file: NonNullable<Receipt['file']> }) {
   }, [file])
   if (failed) return <span>Preview unavailable for this format</span>
   return <img onError={() => setFailed(true)} className="received-image" ref={ref} alt="Received image" />
+}
+
+function openRenameDialog(dialog: HTMLDialogElement | null) {
+  if (!dialog) return
+  dialog.showModal()
+  dialog.querySelector('input')?.select()
 }
 
 function App() {
@@ -684,7 +691,7 @@ function App() {
                       <strong>{pcName}</strong>
                       {isRegistered && (
                         <button type="button" className="icon-button rename-button" aria-label="Rename this PC"
-                          title="Rename this PC" aria-expanded={nameDraft !== null}
+                          title="Rename this PC" aria-haspopup="dialog"
                           onClick={() => { setRenameError(''); setNameDraft(deviceName) }}>
                           <InterfaceIcon name="edit" />
                         </button>
@@ -694,23 +701,29 @@ function App() {
                   </div>
                 </div>
                 {nameDraft !== null && isRegistered && (
-                  <form className="rename-form" onSubmit={(event) => {
-                    event.preventDefault()
-                    void renamePC(nameDraft.trim())
-                  }}>
-                    <label htmlFor="pc-name">Device name</label>
-                    <input id="pc-name" autoFocus maxLength={64} value={nameDraft} required
-                      disabled={renaming} onChange={(event) => setNameDraft(event.target.value)} />
-                    {renameError && <p className="status status--error" role="alert">{renameError}</p>}
-                    <div className="action-row">
-                      <button type="button" className="secondary-button" disabled={renaming}
-                        onClick={() => setNameDraft(null)}>Cancel</button>
-                      <button type="submit" className="primary-button"
-                        disabled={renaming || !nameDraft.trim() || nameDraft.trim() === deviceName}>
-                        {renaming ? 'Saving…' : 'Save name'}
-                      </button>
-                    </div>
-                  </form>
+                  <dialog ref={openRenameDialog} className="desktop-dialog" aria-labelledby="rename-title"
+                    onCancel={(event) => {
+                      event.preventDefault()
+                      if (!renaming) setNameDraft(null)
+                    }}>
+                    <form className="rename-form" onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!renaming && nameDraft.trim()) void renamePC(nameDraft.trim())
+                    }}>
+                      <h3 id="rename-title">Rename this PC</h3>
+                      <input aria-label="Device name" maxLength={64} value={nameDraft} required
+                        disabled={renaming} onChange={(event) => setNameDraft(event.target.value)} />
+                      {renameError && <p className="status status--error" role="alert">{renameError}</p>}
+                      <div className="action-row">
+                        <button type="button" className="secondary-button" disabled={renaming}
+                          onClick={() => setNameDraft(null)}>Cancel</button>
+                        <button type="submit" className="primary-button"
+                          disabled={renaming || !nameDraft.trim() || nameDraft.trim() === deviceName}>
+                          {renaming ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                    </form>
+                  </dialog>
                 )}
                 {registration}
               </section>
@@ -844,6 +857,7 @@ function App() {
                     setFileMode(value)
                     localStorage.setItem('copyrade:file-mode', value)
                   }} />
+                  <SaveLocation />
                   <label className="setting-row">
                     Show received text and images
                     <Checkbox checked={preview} onChange={(event) => {

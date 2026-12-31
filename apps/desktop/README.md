@@ -53,7 +53,8 @@ transfers while leaving the browser visible until it stops refreshing.
 Uploaded photo files go to the Windows clipboard by default. Paste in
 File Explorer within an hour, before quitting or receiving another file.
 **Save as** keeps a permanent copy. In Settings, choose to ask for a
-destination or save to Downloads automatically. Text and image previews
+destination or save automatically. **Default save location** starts in Downloads.
+Choose a folder in Settings to change where automatic saves go and where Save As opens. Text and image previews
 are optional and off by default. With previews enabled, the copy button
 copies the full text even if the preview is shortened. The download button
 opens the Windows save dialog for the latest photo or clipboard image.
