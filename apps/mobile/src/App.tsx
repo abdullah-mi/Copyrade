@@ -24,6 +24,7 @@ import { DeliveryTime } from '../../../ui/DeliveryTime'
 import { DeviceTile } from './DeviceTile'
 import { AppearanceSetting } from '../../../ui/AppearanceSetting'
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
+import { RefreshDevicesButton } from '../../../ui/RefreshDevicesButton'
 import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 import { useTheme } from '../../../ui/useTheme'
 import { RemovalConfirmation } from './RemovalConfirmation'
@@ -158,7 +159,6 @@ function App() {
   const [devices, setDevices] = useState<RegisteredDevice[]>([])
   const deviceRefreshEpoch = useRef(0)
   const [deviceMessage, setDeviceMessage] = useState('')
-  const [isRefreshingDevices, setIsRefreshingDevices] = useState(false)
   const [enrollmentReview, setEnrollmentReview] = useState<EnrollmentReview | null>(null)
   const [enrollmentMessage, setEnrollmentMessage] = useState('')
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
@@ -261,29 +261,12 @@ function App() {
     setDeviceMessage('')
   }, [])
 
-  async function handleRefreshDevices(button: HTMLButtonElement) {
-    setIsRefreshingDevices(true)
-    let complete = false
-    const refresh = refreshDevices().catch(() => {
+  async function handleRefreshDevices() {
+    try {
+      await refreshDevices()
+    } catch {
       setDeviceMessage('Could not refresh devices.')
-    }).finally(() => { complete = true })
-
-    const icon = button.querySelector('svg')
-    if (icon && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      do {
-        const turn = icon.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
-          duration: 650,
-          easing: 'cubic-bezier(0.42, 0, 0.25, 1)',
-        })
-        try {
-          await turn.finished
-        } catch {
-          break
-        }
-      } while (!complete && icon.isConnected)
     }
-    await refresh
-    setIsRefreshingDevices(false)
   }
 
   const sendText = useCallback((text: string, force = false) => {
@@ -1399,11 +1382,7 @@ function App() {
             <div className="devices-heading">
               <div className="device-heading-label">
                 <h2 id="devices-title">Devices</h2>
-                <button type="button" className="icon-button refresh-devices"
-                  aria-label="Refresh devices" aria-busy={isRefreshingDevices} disabled={isRefreshingDevices}
-                  onClick={(event) => void handleRefreshDevices(event.currentTarget)}>
-                  <InterfaceIcon name="refresh" />
-                </button>
+                <RefreshDevicesButton className="refresh-devices" onRefresh={handleRefreshDevices} />
               </div>
               <div className="disconnect-control">
                 <button type="button" className="icon-button disconnect-button" onClick={requestDisconnectAll}

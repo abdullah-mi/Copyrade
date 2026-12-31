@@ -419,8 +419,16 @@ input:focus-visible {
   min-height: 1.85rem;
 }
 
-.rename-button svg,
 .device-refresh svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.1;
+  translate: 0 -0.06rem;
+}
+
+.device-refresh[aria-busy='true'] { opacity: 1; }
+
+.rename-button svg {
   width: 1rem;
   height: 1rem;
 }
@@ -533,9 +541,9 @@ input:focus-visible {
 }
 
 .desktop-settings-group {
-  padding: 0.3rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  padding: 0.35rem 1.1rem;
+  background: var(--surface);
+  border-radius: 0.35rem;
 }
 
 .desktop-settings-group > .setting-row {
@@ -544,10 +552,16 @@ input:focus-visible {
 }
 
 .desktop-settings-group > .setting-row + .setting-row {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
 
-.desktop-settings-group > h3 { margin-top: 0.65rem; }
+.desktop-settings-group > h3 {
+  margin: 0.65rem 0 0.15rem;
+  font-size: 1.1rem;
+}
+
+.desktop-settings-group .setting-row { font-weight: 500; }
+.desktop-settings-group .file-trigger { background: var(--secondary-hover); }
 
 .desktop-settings-group > .action-row {
   margin: 0.25rem 0 0.8rem;
@@ -788,14 +802,4 @@ input:focus-visible {
 
 .copyright {
   margin-top: 0.65rem;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .device-refresh[data-refreshing='true'] svg {
-    animation: refresh-devices 600ms ease-in-out infinite;
-  }
-}
-
-@keyframes refresh-devices {
-  to { transform: rotate(360deg); }
 }
