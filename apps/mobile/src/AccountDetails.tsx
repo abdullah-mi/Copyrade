@@ -11,7 +11,7 @@ const providerNames = new Map([
   ['credential', 'Email and password'],
 ])
 
-function ProviderIdentity({ method }: { method: SignInMethod }) {
+function ProviderIdentity({ method, email }: { method: SignInMethod; email: string }) {
   const [identity, setIdentity] = useState('')
   const viewport = useRef<HTMLSpanElement>(null)
   const text = useRef<HTMLSpanElement>(null)
@@ -27,13 +27,14 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
       const profile = data.data
       if (method.providerId === 'github' && 'login' in profile && typeof profile.login === 'string' && profile.login) {
         setIdentity(`@${profile.login}`)
-      } else if (method.providerId === 'google' && data.user.emailVerified && data.user.email) {
-        setIdentity('name' in profile && typeof profile.name === 'string' && profile.name.trim() || data.user.email)
+      } else if (method.providerId === 'google') {
+        setIdentity(data.user.name?.trim() || (data.user.emailVerified ? data.user.email : '') || '')
       }
     }).catch(() => undefined)
     return () => request.abort()
   }, [method.id, method.providerId])
 
+  const displayName = identity || email
   useEffect(() => {
     const box = viewport.current
     const content = text.current
@@ -51,11 +52,11 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
     observer.observe(content)
     measure()
     return () => observer.disconnect()
-  }, [identity])
+  }, [displayName])
 
-  return identity ? (
-    <span className="provider-identity" ref={viewport} title={identity}>
-      <span className="provider-identity-text" ref={text}>{identity}</span>
+  return displayName ? (
+    <span className="provider-identity" ref={viewport} title={displayName}>
+      <span className="provider-identity-text" ref={text}>{displayName}</span>
       <span className="provider-ellipsis" aria-hidden="true">…</span>
     </span>
   ) : null
@@ -170,7 +171,7 @@ export function AccountDetails({ name, email, onRename }: { name: string; email:
                     </span>
                     <div className="method-details">
                       <span>{label}</span>
-                      <ProviderIdentity method={method} />
+                      <ProviderIdentity method={method} email={email} />
                     </div>
                     {methods.length > 1 && (
                       <button type="button" className="secondary-button compact-button method-remove"

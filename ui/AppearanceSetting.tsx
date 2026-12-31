@@ -7,8 +7,9 @@ export function AppearanceSetting({ theme, onChange, oled = false }: {
 }) {
   const options = oled ? [...THEMES, 'oled'] as const : THEMES
   return (
-    <fieldset className="theme-setting">
-      <legend>Appearance</legend>
+    <fieldset className="theme-setting setting-row">
+      <legend className="sr-only">Appearance</legend>
+      <span aria-hidden="true">Appearance</span>
       <div className="theme-options" data-selection={theme} data-oled={oled || undefined}>
         {options.map((value) => (
           <label key={value}>

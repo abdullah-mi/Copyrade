@@ -104,6 +104,7 @@ function App() {
   const [presenceState, setPresenceState] = useState<PresenceState>('offline')
   const [recoveryGeneration, setRecoveryGeneration] = useState(0)
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null)
+  const [savingStartup, setSavingStartup] = useState(false)
   const [startupMessage, setStartupMessage] = useState('')
   const recoveryGenerationRef = useRef(0)
   const deviceStatusRequest = useRef(0)
@@ -512,7 +513,8 @@ function App() {
   }, [enrollmentState, handleConnect, recoveryGeneration, refreshDeviceStatus])
 
   async function handleLaunchAtLogin(enabled: boolean) {
-    setStartupMessage('Saving startup setting...')
+    setSavingStartup(true)
+    setStartupMessage('')
     try {
       const result = await window.copyrade.system.setLoginItem(enabled)
       if (result.error) {
@@ -520,11 +522,10 @@ function App() {
         return
       }
       setLaunchAtLogin(result.enabled)
-      setStartupMessage(result.enabled
-        ? 'Copyrade will start in the notification area when you sign in.'
-        : 'Copyrade will not start automatically.')
     } catch {
       setStartupMessage('The Windows startup setting could not be changed.')
+    } finally {
+      setSavingStartup(false)
     }
   }
 
@@ -832,29 +833,22 @@ function App() {
           {page === 'settings' && (
             <section className="desktop-page" aria-labelledby="settings-title">
               <h2 id="settings-title">Settings</h2>
-              {isRegistered && (
-                <button className="account-shortcut" type="button" onClick={() => navigate('account')}>
-                  <InterfaceIcon name="account" /> Account and sign in methods <InterfaceIcon name="chevron" />
+              <div className="settings-list">
+                <button className="setting-row account-shortcut" type="button" onClick={() => navigate('account')}>
+                  Manage account <InterfaceIcon name="chevron" />
                 </button>
-              )}
-              <div className="settings-group">
                 <AppearanceSetting theme={theme} onChange={changeTheme} oled />
-              </div>
-              <div className="settings-group">
-                <h3>Windows startup</h3>
-                <label className="startup-setting">
+                <label className="setting-row">
                   Start Copyrade when I sign in to Windows
-                  <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null}
+                  <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null || savingStartup}
                     onChange={(event) => void handleLaunchAtLogin(event.target.checked)} />
                 </label>
-                {startupMessage && <p role="status" className="muted">{startupMessage}</p>}
-              </div>
-              <section className="settings-group receive-settings">
+                {startupMessage && <p role="status" className="status status--error">{startupMessage}</p>}
                 <FilePreference mode={fileMode} onChange={(value) => {
                   setFileMode(value)
                   localStorage.setItem('copyrade:file-mode', value)
                 }} />
-                <label className="startup-setting">
+                <label className="setting-row">
                   Show received text and images
                   <Checkbox checked={preview} onChange={(event) => {
                     const enabled = event.target.checked
@@ -863,10 +857,7 @@ function App() {
                     localStorage.setItem('copyrade:preview', String(enabled))
                   }} />
                 </label>
-              </section>
-              <section className="settings-group">
-                <h3>Updates</h3>
-                <label className="startup-setting">
+                <label className="setting-row">
                   Automatically check for updates
                   <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
                 </label>
@@ -880,7 +871,7 @@ function App() {
                   </button>
                 </div>
                 <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
-              </section>
+              </div>
               <section className="settings-group about-copyrade" aria-labelledby="about-title">
                 <h3 id="about-title">About</h3>
                 <div className="about-product">

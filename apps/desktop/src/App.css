@@ -325,21 +325,6 @@ input:focus-visible {
   margin-bottom: 0.5rem;
 }
 
-.startup-setting {
-  display: flex;
-  min-height: 2.2rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.9rem;
-  color: var(--heading);
-  font-size: 0.95rem;
-  cursor: pointer;
-}
-
-.startup-setting + .muted {
-  margin-top: 0.35rem;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .desktop-workspace {
     transition: grid-template-columns 205ms cubic-bezier(0.2, 0.75, 0.3, 1);
@@ -498,8 +483,7 @@ input:focus-visible {
   margin-top: 0.7rem;
 }
 
-.receipt-summary,
-.account-shortcut {
+.receipt-summary {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -545,24 +529,14 @@ input:focus-visible {
 .receipt-preview pre { margin: 0; min-width: 0; }
 .account-shortcut {
   width: 100%;
-  margin-bottom: 1.5rem;
   border: 0;
-  font-size: 0.9rem;
+  padding-inline: 0;
+  background: transparent;
   cursor: pointer;
 }
-
-.account-shortcut:hover { background: var(--secondary-hover); }
 .account-shortcut svg:last-child { transform: rotate(-90deg); }
-.receive-settings p { margin: 0.6rem 0 1rem; }
-.file-choice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  font-weight: 600;
-}
-
+.account-shortcut:hover { color: var(--focus); }
+.file-choice { flex-wrap: wrap; }
 .file-trigger {
   anchor-name: --file-trigger;
   margin-left: auto;
@@ -603,8 +577,7 @@ input:focus-visible {
 .file-options button:hover, .file-options button:focus-visible { background: var(--secondary-hover); }
 .file-options button:active { background: var(--navigation-press); transform: scale(0.98); }
 .file-choice:has(:popover-open) svg { transform: rotate(180deg); }
-.file-choice { margin-bottom: 0.9rem; }
-.settings-group :is(.muted, .status), .last-receipt time {
+.settings-list .status, .last-receipt time {
   font-size: 0.8rem;
   color: var(--muted);
 }

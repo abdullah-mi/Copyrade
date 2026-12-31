@@ -13,7 +13,7 @@ export function FilePreference({ mode, onChange }: { mode: FileMode; onChange(mo
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <div className="file-choice">
+    <div className="setting-row file-choice">
       <span id="file-label">Received files</span>
       <button ref={trigger} className="secondary-button file-trigger" type="button"
         popoverTarget="file-options" aria-labelledby="file-label file-value">

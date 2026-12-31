@@ -43,7 +43,7 @@ async function providerLabel(env: AuthEnvironment, userId: string, account?: {
     const info = await createAuth(env).api.accountInfo({ query: { userId, accountId: account.id } })
     if (info.account.id !== account.id || info.account.providerId !== account.providerId) return
     const data = info.data as Record<string, unknown>
-    const label = account.providerId === 'github' ? data.login : data.name
+    const label = account.providerId === 'github' ? data.login : info.user.name
     if (typeof label === 'string' && label.trim()) return label.trim().slice(0, 100)
   } catch {
     // Expired provider grants should not block the rest of the account view.

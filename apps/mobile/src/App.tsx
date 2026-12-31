@@ -1208,9 +1208,13 @@ function App() {
             <InterfaceIcon name="account" />
           </button>
           {headerPanel === 'settings' && (
-            <section className="header-panel header-panel--settings" id="settings-panel" aria-label="Settings">
+            <section className="header-panel header-panel--settings settings-list" id="settings-panel" aria-label="Settings">
+              <button type="button" className="setting-row account-shortcut"
+                onClick={() => setPanel({ kind: 'account' })}>
+                Manage account <InterfaceIcon name="chevron" />
+              </button>
               <AppearanceSetting theme={theme} onChange={changeTheme} />
-              <label className="rename-device-form sender-setting">
+              <label className="setting-row sender-setting">
                 Device name
                 <input value={senderName} placeholder={senderPlatform()} maxLength={64}
                   onChange={(event) => {
@@ -1223,7 +1227,7 @@ function App() {
                     }
                   }} />
               </label>
-              <div className="auto-connect-setting">
+              <div className="setting-row auto-connect-setting">
                 <label htmlFor="auto-connect">Auto connect</label>
                 <div className="setting-help" data-open={showAutoConnectHelp}>
                   <button type="button" className="icon-button" aria-label="About auto connect"
@@ -1238,7 +1242,7 @@ function App() {
                 <Checkbox id="auto-connect" checked={autoConnect}
                     onChange={(event) => handleAutoConnectChange(event.target.checked)} />
               </div>
-              <label className="auto-connect-setting">
+              <label className="setting-row auto-connect-setting">
                 Confirm disconnect all
                 <Checkbox checked={confirmDisconnectAll}
                     onChange={(event) => changeDisconnectConfirmation(event.target.checked)} />

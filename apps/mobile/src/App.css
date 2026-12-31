@@ -565,10 +565,27 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+.header-panel .account-shortcut {
+  width: 100%;
+  padding-inline: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.header-panel .account-shortcut svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  transform: rotate(-90deg);
+}
+
 .sender-setting {
-  margin-top: 1rem;
-  font-size: 0.875rem;
-  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.sender-setting input {
+  width: min(100%, 11rem);
+  margin-left: auto;
 }
 
 .rename-device-form label {
@@ -576,7 +593,8 @@ button:disabled {
   font-weight: 600;
 }
 
-.rename-device-form input {
+.rename-device-form input,
+.sender-setting input {
   min-width: 0;
   padding: 0.65rem;
   border: 1px solid var(--border);
@@ -618,29 +636,12 @@ button:disabled {
 }
 
 .auto-connect-setting {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-  min-height: 2.75rem;
-  margin-top: 1rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--border);
-  font-size: 1rem;
+  justify-content: flex-start;
+  gap: 0.25rem;
 }
 
-.auto-connect-setting label {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  gap: 0.55rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.auto-connect-setting + .auto-connect-setting {
-  margin-top: 0.45rem;
-  padding-top: 0.45rem;
-  font-weight: 600;
+.auto-connect-setting label,
+label.auto-connect-setting {
   cursor: pointer;
 }
 
