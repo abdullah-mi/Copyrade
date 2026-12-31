@@ -91,7 +91,7 @@ export function AccountDetails({ name, email }: { name: string; email: string })
         />
       ) : (
         <>
-          <h3>Ways to sign in</h3>
+          <h3>Sign in methods</h3>
           {Array.isArray(methods) && methods.length > 0 ? (
             <ul className="sign-in-methods">
               {methods.map((method) => {

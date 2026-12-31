@@ -4,11 +4,11 @@ import { InterfaceIcon } from './InterfaceIcon'
 const HOLD_MS = 500
 const MOVE_TOLERANCE = 10
 
-export function DeviceTile({ name, status, available, onConnect, onManage }: {
+export function DeviceTile({ name, status, action, onTap, onManage }: {
   name: string
   status: 'Connected' | 'Connecting' | 'Online' | 'Offline'
-  available: boolean
-  onConnect(): void
+  action: 'Connect' | 'Disconnect' | 'Cancel connection' | null
+  onTap(): void
   onManage(): void
 }) {
   const labelRef = useRef<HTMLSpanElement>(null)
@@ -58,7 +58,7 @@ export function DeviceTile({ name, status, available, onConnect, onManage }: {
   return (
     <button type="button" className="device-tile" data-state={status.toLowerCase()}
       title={name}
-      aria-label={`${name}, ${status}. ${available ? 'Connect' : 'Device actions'}`}
+      aria-label={`${name}, ${status}. ${action ?? 'Hold for device actions'}`}
       aria-keyshortcuts="Shift+F10"
       onPointerDown={startHold}
       onPointerMove={(event) => {
@@ -80,8 +80,8 @@ export function DeviceTile({ name, status, available, onConnect, onManage }: {
       }}
       onClick={(event) => {
         if (longPressed.current && event.detail > 0) return
-        if (available) onConnect()
-        else onManage()
+        if (!action && event.detail === 0) onManage()
+        else onTap()
       }}>
       <span className="device-icon"><InterfaceIcon name="computer" /></span>
       <span className="device-label" ref={labelRef}>

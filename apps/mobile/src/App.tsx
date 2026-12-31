@@ -1,11 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent as ReactChangeEvent,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
 import {
@@ -34,10 +36,11 @@ type TextSource = 'clipboard' | 'manual'
 const MANUAL_SEND_DELAY_MS = 1_000
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
 const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
+const DISCONNECT_CONFIRMATION_STORAGE_KEY = 'copyrade:confirm-disconnect-all'
 const THEME_STORAGE_KEY = 'copyrade:theme'
 const THEMES = ['system', 'light', 'dark'] as const
 type Theme = (typeof THEMES)[number]
-type Panel = { kind: 'settings' | 'account' } | { kind: 'device' | 'remove'; deviceId: string }
+type Panel = { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove'; deviceId: string }
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -114,14 +117,29 @@ function CopyradeWordmark() {
   return <h1 id="page-title" className="transfer-wordmark"><span className="sr-only">Copyrade</span></h1>
 }
 
+function animateCheckboxPress(event: ReactPointerEvent<HTMLSpanElement>) {
+  if (event.button !== 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const bounds = event.currentTarget.getBoundingClientRect()
+  const ripple = event.currentTarget.querySelector<HTMLElement>('.checkbox-ripple')
+  if (!ripple) return
+  ripple.getAnimations().forEach((animation) => animation.cancel())
+  ripple.style.left = `${event.clientX - bounds.left}px`
+  ripple.style.top = `${event.clientY - bounds.top}px`
+  ripple.animate([
+    { transform: 'translate(-50%, -50%) scale(0.2)', opacity: 0.2 },
+    { transform: 'translate(-50%, -50%) scale(2.6)', opacity: 0 },
+  ], { duration: 240, easing: 'ease-out' })
+}
+
 function App() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [showAutoConnectHelp, setShowAutoConnectHelp] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
+  const textField = useRef<HTMLTextAreaElement>(null)
   const headerPanel = panel?.kind === 'settings' || panel?.kind === 'account' ? panel.kind : null
-  const devicePanelOpen = panel?.kind === 'device' || panel?.kind === 'remove'
+  const dialogOpen = panel?.kind === 'device' || panel?.kind === 'remove' || panel?.kind === 'disconnect-all'
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
@@ -147,6 +165,13 @@ function App() {
       return localStorage.getItem(AUTO_CONNECT_STORAGE_KEY) === 'true'
     } catch {
       return false
+    }
+  })
+  const [confirmDisconnectAll, setConfirmDisconnectAll] = useState(() => {
+    try {
+      return localStorage.getItem(DISCONNECT_CONFIRMATION_STORAGE_KEY) !== 'false'
+    } catch {
+      return true
     }
   })
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
@@ -179,9 +204,35 @@ function App() {
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
-    if (devicePanelOpen && !dialog.open) dialog.showModal()
-    if (!devicePanelOpen && dialog.open) dialog.close()
-  }, [devicePanelOpen])
+    if (dialogOpen && !dialog.open) dialog.showModal()
+    if (!dialogOpen && dialog.open) dialog.close()
+  }, [dialogOpen])
+
+  useLayoutEffect(() => {
+    const field = textField.current
+    if (!field) return
+    const viewport = window.visualViewport
+
+    function fitText() {
+      if (!field) return
+      const scrollTop = field.scrollTop
+      field.style.height = 'auto'
+      const viewportBottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight
+      const available = viewportBottom - Math.max(0, field.getBoundingClientRect().top) - 20
+      const limit = Math.min(420, Math.max(128, available))
+      const contentHeight = field.scrollHeight + field.offsetHeight - field.clientHeight
+      field.style.height = `${Math.ceil(Math.min(contentHeight, limit))}px`
+      field.scrollTop = scrollTop
+    }
+
+    fitText()
+    window.addEventListener('resize', fitText)
+    viewport?.addEventListener('resize', fitText)
+    return () => {
+      window.removeEventListener('resize', fitText)
+      viewport?.removeEventListener('resize', fitText)
+    }
+  }, [clipboardText, session])
 
   function dismissHeaderPanel() {
     const trigger = headerPanel === 'settings' ? settingsButton : accountButton
@@ -689,6 +740,20 @@ function App() {
     setActiveDeviceId(null)
   }
 
+  function changeDisconnectConfirmation(enabled: boolean) {
+    setConfirmDisconnectAll(enabled)
+    try {
+      localStorage.setItem(DISCONNECT_CONFIRMATION_STORAGE_KEY, String(enabled))
+    } catch {
+      // The setting still applies until the page reloads.
+    }
+  }
+
+  function requestDisconnectAll() {
+    if (confirmDisconnectAll) setPanel({ kind: 'disconnect-all' })
+    else disconnectFromDevice()
+  }
+
   async function inspectImage(blob: Blob) {
     if (!blob.type.startsWith('image/') || blob.size === 0) {
       throw new Error('Invalid image data')
@@ -1103,9 +1168,20 @@ function App() {
                     Connects automatically when exactly one PC is online. Disconnect pauses it until you connect again
                   </p>
                 </div>
-                <input id="auto-connect" type="checkbox" checked={autoConnect}
-                  onChange={(event) => handleAutoConnectChange(event.target.checked)} />
+                <span className="checkbox-control" onPointerDown={animateCheckboxPress}>
+                  <input id="auto-connect" type="checkbox" checked={autoConnect}
+                    onChange={(event) => handleAutoConnectChange(event.target.checked)} />
+                  <span className="checkbox-ripple" aria-hidden="true" />
+                </span>
               </div>
+              <label className="auto-connect-setting">
+                Confirm disconnect all
+                <span className="checkbox-control" onPointerDown={animateCheckboxPress}>
+                  <input type="checkbox" checked={confirmDisconnectAll}
+                    onChange={(event) => changeDisconnectConfirmation(event.target.checked)} />
+                  <span className="checkbox-ripple" aria-hidden="true" />
+                </span>
+              </label>
             </section>
           )}
           {headerPanel === 'account' && (
@@ -1121,19 +1197,34 @@ function App() {
         </header>
 
         <dialog className="transfer-dialog" id="transfer-panel" aria-labelledby="panel-title"
+          aria-describedby={panel?.kind === 'disconnect-all' ? 'disconnect-all-description' : undefined}
           ref={dialogRef}
           onCancel={(event) => { event.preventDefault(); setPanel(null) }}
           onPointerDown={(event) => { if (event.target === event.currentTarget) setPanel(null) }}>
           <div className="transfer-panel">
             <div className="panel-heading">
               <div className="panel-device">
-                <span className="panel-device-icon"><InterfaceIcon name="computer" /></span>
-                <h2 id="panel-title">{managedDevice?.name ?? 'Device'}</h2>
+                <span className="panel-device-icon">
+                  <InterfaceIcon name={panel?.kind === 'disconnect-all' ? 'disconnect' : 'computer'} />
+                </span>
+                <h2 id="panel-title">
+                  {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?' : managedDevice?.name ?? 'Device'}
+                </h2>
               </div>
-              <button type="button" className="icon-button" aria-label="Close device menu" onClick={() => setPanel(null)}>
+              <button type="button" className="icon-button" aria-label="Close" onClick={() => setPanel(null)}>
                 <InterfaceIcon name="close" />
               </button>
             </div>
+            {panel?.kind === 'disconnect-all' && (
+              <>
+                <p id="disconnect-all-description">Active transfers will stop and Auto connect will pause until you connect again</p>
+                <div className="panel-actions disconnect-actions">
+                  <button type="button" className="secondary-button compact-button" onClick={() => setPanel(null)}>Cancel</button>
+                  <button type="button" className="secondary-button compact-button disconnect-button"
+                    onClick={() => { disconnectFromDevice(); setPanel(null) }}>Disconnect all</button>
+                </div>
+              </>
+            )}
             {panel?.kind === 'device' && managedDevice && (
               <div className="panel-actions">
                 {canDisconnectManaged ? (
@@ -1193,13 +1284,11 @@ function App() {
               </div>
               {canDisconnect && (
                 <div className="disconnect-control">
-                  <button type="button" className="icon-button disconnect-button" onClick={disconnectFromDevice}
-                    aria-label={isConnecting ? 'Cancel connection' : 'Disconnect from all devices'}>
-                    <InterfaceIcon name={isConnecting ? 'close' : 'disconnect'} />
+                  <button type="button" className="icon-button disconnect-button" onClick={requestDisconnectAll}
+                    aria-label="Disconnect from all devices" aria-haspopup={confirmDisconnectAll ? 'dialog' : undefined}>
+                    <InterfaceIcon name="disconnect" />
                   </button>
-                  <span className="setting-tooltip" aria-hidden="true">
-                    {isConnecting ? 'Cancel connection' : 'Disconnect from all devices'}
-                  </span>
+                  <span className="setting-tooltip" aria-hidden="true">Disconnect from all devices</span>
                 </div>
               )}
             </div>
@@ -1213,10 +1302,16 @@ function App() {
                   const status = connected ? 'Connected'
                     : connecting ? 'Connecting'
                       : device.online ? 'Online' : 'Offline'
+                  const action = connected ? 'Disconnect'
+                    : connecting ? 'Cancel connection'
+                      : device.online && !canDisconnect ? 'Connect' : null
                   return (
                     <li key={device.id}>
-                      <DeviceTile name={device.name} status={status} available={device.online && !canDisconnect}
-                        onConnect={() => void handleConnect(device.id)}
+                      <DeviceTile name={device.name} status={status} action={action}
+                        onTap={() => {
+                          if (connected || connecting) disconnectFromDevice()
+                          else if (action === 'Connect') void handleConnect(device.id)
+                        }}
                         onManage={() => setPanel({ kind: 'device', deviceId: device.id })} />
                     </li>
                   )
@@ -1281,13 +1376,14 @@ function App() {
             <div className="text-field">
               <textarea
                 id="text-to-send"
+                ref={textField}
                 value={clipboardText}
                 onChange={(event) => handleTextChange(event.target.value)}
                 onBlur={(event) => {
                   if (event.relatedTarget?.id !== 'erase-text') handleTextBlur()
                 }}
                 placeholder="Type here"
-                rows={6}
+                rows={3}
                 maxLength={1024 * 1024}
               />
               <div className="erase-control">
