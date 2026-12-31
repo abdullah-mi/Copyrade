@@ -419,26 +419,21 @@ input:focus-visible {
   min-height: 1.85rem;
 }
 
-.rename-button svg,
 .device-refresh svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.1;
+  translate: 0 -0.06rem;
+}
+
+.device-refresh[aria-busy='true'] { opacity: 1; }
+
+.rename-button svg {
   width: 1rem;
   height: 1rem;
 }
 
-.rename-form,
-.sign-out-confirmation {
-  max-width: 27rem;
-  margin-top: 1rem;
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 0.38rem;
-}
-
-.rename-form label {
-  display: block;
-  margin-bottom: 0.45rem;
-  font-size: 0.875rem;
-}
+.rename-form h3 { margin-bottom: 1rem; }
 
 .rename-form input {
   width: 100%;
@@ -533,9 +528,9 @@ input:focus-visible {
 }
 
 .desktop-settings-group {
-  padding: 0.3rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  padding: 0.35rem 1.1rem;
+  background: var(--surface);
+  border-radius: 0.35rem;
 }
 
 .desktop-settings-group > .setting-row {
@@ -544,10 +539,16 @@ input:focus-visible {
 }
 
 .desktop-settings-group > .setting-row + .setting-row {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
 
-.desktop-settings-group > h3 { margin-top: 0.65rem; }
+.desktop-settings-group > h3 {
+  margin: 0.65rem 0 0.15rem;
+  font-size: 1.1rem;
+}
+
+.desktop-settings-group .setting-row { font-weight: 500; }
+.desktop-settings-group .file-trigger { background: var(--secondary-hover); }
 
 .desktop-settings-group > .action-row {
   margin: 0.25rem 0 0.8rem;
@@ -555,6 +556,16 @@ input:focus-visible {
 }
 
 .desktop-settings-group > .status:not(:empty) { margin-bottom: 0.8rem; }
+
+.save-location { flex-wrap: wrap; }
+.save-location button { max-width: 55%; min-width: 0; }
+.save-location button svg { flex: none; }
+.save-location button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.save-location .status { flex-basis: 100%; }
 
 .account-shortcut {
   width: 100%;
@@ -742,7 +753,8 @@ input:focus-visible {
   background: var(--danger-pressed);
   color: white;
 }
-.sign-out-confirmation {
+.desktop-dialog {
+  border: 1px solid var(--border);
   margin: auto;
   width: min(90vw, 22rem);
   padding: 1.35rem;
@@ -750,10 +762,10 @@ input:focus-visible {
   background: var(--surface);
   border-radius: 0.55rem;
 }
-.sign-out-confirmation::backdrop { background: rgb(0 0 0 / 55%); }
-.sign-out-confirmation .action-row { justify-content: flex-end; margin-top: 1.25rem; }
+.desktop-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.desktop-dialog .action-row { justify-content: flex-end; margin-top: 1.25rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .sign-out-confirmation[open], .sign-out-confirmation[open]::backdrop,
+  .desktop-dialog[open], .desktop-dialog[open]::backdrop,
   .file-options:popover-open { animation: reveal-page 150ms ease-out; }
   .file-trigger svg, .file-options button { transition: transform 120ms ease, background-color 120ms ease; }
 }
@@ -788,14 +800,4 @@ input:focus-visible {
 
 .copyright {
   margin-top: 0.65rem;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .device-refresh[data-refreshing='true'] svg {
-    animation: refresh-devices 600ms ease-in-out infinite;
-  }
-}
-
-@keyframes refresh-devices {
-  to { transform: rotate(360deg); }
 }

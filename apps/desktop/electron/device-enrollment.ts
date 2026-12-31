@@ -130,9 +130,10 @@ export class DeviceEnrollmentManager {
     )
   }
 
-  openAccount(unlink?: 'google' | 'github'): Promise<void> {
+  openAccount(action?: 'edit-name' | 'google' | 'github'): Promise<void> {
     const url = new URL('/app?panel=account', this.controlOrigin)
-    if (unlink) url.searchParams.set('unlink', unlink)
+    if (action === 'edit-name') url.searchParams.set('edit', 'name')
+    else if (action) url.searchParams.set('unlink', action)
     return shell.openExternal(url.toString())
   }
 

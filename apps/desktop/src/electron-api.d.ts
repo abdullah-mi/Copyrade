@@ -15,6 +15,8 @@ type ClipboardWriteResult =
 
 interface CopyradeDesktopApi {
   files: {
+    getFolder(): Promise<string>
+    chooseFolder(): Promise<string | null>
     savePhoto(filename: string, bytes: Uint8Array, mode: 'clipboard' | 'download' | 'ask'): Promise<ClipboardWriteResult>
   }
   clipboard: {
@@ -38,7 +40,7 @@ interface CopyradeDesktopApi {
   system: {
     setWindowAppearance(appearance: 'light' | 'dark'): Promise<void>
     checkUpdates(): Promise<string>
-    openLink(link: 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<boolean>
+    openLink(link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<boolean>
     getLoginItemStatus(): Promise<LoginItemStatus>
     setLoginItem(enabled: boolean): Promise<LoginItemStatus>
     onPowerEvent(listener: (event: 'suspend' | 'resume') => void): () => void

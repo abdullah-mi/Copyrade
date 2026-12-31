@@ -10,7 +10,7 @@ const providerLabels = new Map([
   ['credential', 'Email and password'],
 ])
 
-export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'account' | 'unlink-google' | 'unlink-github'): void; onSignOut: SignOut }) {
+export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'edit-name' | 'account' | 'unlink-google' | 'unlink-github'): void; onSignOut: SignOut }) {
   const [account, setAccount] = useState<Account | null>(null)
   const [profileError, setProfileError] = useState('')
   const [signOutError, setSignOutError] = useState('')
@@ -66,7 +66,7 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
               <div className="device-name">
                 <h3>{account.name || 'Copyrade account'}</h3>
                 <button type="button" className="icon-button rename-button" aria-label="Edit name in browser"
-                  title="Edit name in browser" onClick={() => onManage('account')}>
+                  title="Edit name in browser" onClick={() => onManage('edit-name')}>
                   <InterfaceIcon name="edit" />
                 </button>
               </div>
@@ -114,7 +114,7 @@ export function DesktopAccount({ onManage, onSignOut }: { onManage(link: 'accoun
           Sign out
         </button>
       </div>
-      <dialog ref={dialog} className="sign-out-confirmation" aria-labelledby="sign-out-title"
+      <dialog ref={dialog} className="desktop-dialog" aria-labelledby="sign-out-title"
         aria-describedby="sign-out-body" onClose={() => setSignOutError('')}
         onCancel={(event) => { if (signingOut) event.preventDefault() }}>
           <h3 id="sign-out-title">Sign out of this PC?</h3>

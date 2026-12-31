@@ -3,11 +3,13 @@ import { DevelopmentConnection, type ConnectionState } from '@copyrade/connectio
 import { BinaryTransferReceiver, handleIncomingTextTransfer } from '@copyrade/transfer'
 import { AppearanceSetting } from '../../../ui/AppearanceSetting'
 import { DeliveryTime } from '../../../ui/DeliveryTime'
+import { RefreshDevicesButton } from '../../../ui/RefreshDevicesButton'
 import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 import { useTheme, type Theme } from '../../../ui/useTheme'
 import { Checkbox } from '../../../ui/Checkbox'
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
 import { useUpdates } from './useUpdates'
+import { SaveLocation } from './SaveLocation'
 import { FilePreference } from './FilePreference'
 import { DesktopAccount } from './DesktopAccount'
 import type { RegisteredPC } from './electron-api'
@@ -71,6 +73,12 @@ function ImagePreview({ file }: { file: NonNullable<Receipt['file']> }) {
   return <img onError={() => setFailed(true)} className="received-image" ref={ref} alt="Received image" />
 }
 
+function openRenameDialog(dialog: HTMLDialogElement | null) {
+  if (!dialog) return
+  dialog.showModal()
+  dialog.querySelector('input')?.select()
+}
+
 function App() {
   const { theme, changeTheme } = useTheme(updateWindowAppearance, true)
   const updates = useUpdates()
@@ -97,7 +105,6 @@ function App() {
   const [enrollmentMessage, setEnrollmentMessage] = useState('Checking registration…')
   const [deviceName, setDeviceName] = useState('')
   const [registeredPCs, setRegisteredPCs] = useState<RegisteredPC[] | undefined>()
-  const [refreshingDevices, setRefreshingDevices] = useState(false)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [renameError, setRenameError] = useState('')
   const [renaming, setRenaming] = useState(false)
@@ -187,12 +194,6 @@ function App() {
       setEnrollmentMessage('The protected desktop bridge did not respond.')
     }
   }, [showRegisteredDevice])
-
-  async function refreshDevices() {
-    setRefreshingDevices(true)
-    await refreshDeviceStatus(true)
-    setRefreshingDevices(false)
-  }
 
   async function renamePC(name: string) {
     setRenaming(true)
@@ -690,7 +691,7 @@ function App() {
                       <strong>{pcName}</strong>
                       {isRegistered && (
                         <button type="button" className="icon-button rename-button" aria-label="Rename this PC"
-                          title="Rename this PC" aria-expanded={nameDraft !== null}
+                          title="Rename this PC" aria-haspopup="dialog"
                           onClick={() => { setRenameError(''); setNameDraft(deviceName) }}>
                           <InterfaceIcon name="edit" />
                         </button>
@@ -700,23 +701,29 @@ function App() {
                   </div>
                 </div>
                 {nameDraft !== null && isRegistered && (
-                  <form className="rename-form" onSubmit={(event) => {
-                    event.preventDefault()
-                    void renamePC(nameDraft.trim())
-                  }}>
-                    <label htmlFor="pc-name">Device name</label>
-                    <input id="pc-name" autoFocus maxLength={64} value={nameDraft} required
-                      disabled={renaming} onChange={(event) => setNameDraft(event.target.value)} />
-                    {renameError && <p className="status status--error" role="alert">{renameError}</p>}
-                    <div className="action-row">
-                      <button type="button" className="secondary-button" disabled={renaming}
-                        onClick={() => setNameDraft(null)}>Cancel</button>
-                      <button type="submit" className="primary-button"
-                        disabled={renaming || !nameDraft.trim() || nameDraft.trim() === deviceName}>
-                        {renaming ? 'Saving…' : 'Save name'}
-                      </button>
-                    </div>
-                  </form>
+                  <dialog ref={openRenameDialog} className="desktop-dialog" aria-labelledby="rename-title"
+                    onCancel={(event) => {
+                      event.preventDefault()
+                      if (!renaming) setNameDraft(null)
+                    }}>
+                    <form className="rename-form" onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!renaming && nameDraft.trim()) void renamePC(nameDraft.trim())
+                    }}>
+                      <h3 id="rename-title">Rename this PC</h3>
+                      <input aria-label="Device name" maxLength={64} value={nameDraft} required
+                        disabled={renaming} onChange={(event) => setNameDraft(event.target.value)} />
+                      {renameError && <p className="status status--error" role="alert">{renameError}</p>}
+                      <div className="action-row">
+                        <button type="button" className="secondary-button" disabled={renaming}
+                          onClick={() => setNameDraft(null)}>Cancel</button>
+                        <button type="submit" className="primary-button"
+                          disabled={renaming || !nameDraft.trim() || nameDraft.trim() === deviceName}>
+                          {renaming ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                    </form>
+                  </dialog>
                 )}
                 {registration}
               </section>
@@ -725,11 +732,7 @@ function App() {
                 <section className="devices" aria-labelledby="devices-title">
                   <div className="section-heading">
                     <h3 id="devices-title">Devices</h3>
-                    <button type="button" className="icon-button device-refresh" aria-label="Refresh devices"
-                      title="Refresh devices" data-refreshing={refreshingDevices} disabled={refreshingDevices}
-                      onClick={() => void refreshDevices()}>
-                      <InterfaceIcon name="refresh" />
-                    </button>
+                    <RefreshDevicesButton className="device-refresh" onRefresh={() => refreshDeviceStatus(true)} />
                   </div>
                   <ul className="device-list">
                     {mobileState !== 'offline' && (
@@ -834,23 +837,27 @@ function App() {
             <section className="desktop-page" aria-labelledby="settings-title">
               <h2 id="settings-title">Settings</h2>
               <div className="desktop-settings settings-list">
-                <div className="desktop-settings-group">
+                <section className="desktop-settings-group" aria-labelledby="general-title">
+                  <h3 id="general-title">General</h3>
                   <button className="setting-row account-shortcut" type="button" onClick={() => navigate('account')}>
                     Manage account <InterfaceIcon name="chevron" />
                   </button>
                   <AppearanceSetting theme={theme} onChange={changeTheme} oled />
-                </div>
-                <div className="desktop-settings-group">
                   <label className="setting-row">
                     Start with Windows
                     <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null || savingStartup}
                       onChange={(event) => void handleLaunchAtLogin(event.target.checked)} />
                   </label>
                   {startupMessage && <p role="status" className="status status--error">{startupMessage}</p>}
+                </section>
+
+                <section className="desktop-settings-group" aria-labelledby="transfers-title">
+                  <h3 id="transfers-title">Transfers</h3>
                   <FilePreference mode={fileMode} onChange={(value) => {
                     setFileMode(value)
                     localStorage.setItem('copyrade:file-mode', value)
                   }} />
+                  <SaveLocation />
                   <label className="setting-row">
                     Show received text and images
                     <Checkbox checked={preview} onChange={(event) => {
@@ -860,7 +867,7 @@ function App() {
                       localStorage.setItem('copyrade:preview', String(enabled))
                     }} />
                   </label>
-                </div>
+                </section>
 
                 <section className="desktop-settings-group" aria-labelledby="updates-title">
                   <h3 id="updates-title">Updates</h3>
