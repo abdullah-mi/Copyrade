@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { authClient } from './auth-client'
-import { InterfaceIcon } from './InterfaceIcon'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 import { RemovalConfirmation } from './RemovalConfirmation'
 
 type SignInMethod = { id: string; providerId: string }
@@ -11,7 +11,7 @@ const providerNames = new Map([
   ['credential', 'Email and password'],
 ])
 
-function ProviderIdentity({ method }: { method: SignInMethod }) {
+function ProviderIdentity({ method, email }: { method: SignInMethod; email: string }) {
   const [identity, setIdentity] = useState('')
   const viewport = useRef<HTMLSpanElement>(null)
   const text = useRef<HTMLSpanElement>(null)
@@ -27,13 +27,14 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
       const profile = data.data
       if (method.providerId === 'github' && 'login' in profile && typeof profile.login === 'string' && profile.login) {
         setIdentity(`@${profile.login}`)
-      } else if (method.providerId === 'google' && data.user.emailVerified && data.user.email) {
-        setIdentity(data.user.email)
+      } else if (method.providerId === 'google') {
+        setIdentity(data.user.name?.trim() || (data.user.emailVerified ? data.user.email : '') || '')
       }
     }).catch(() => undefined)
     return () => request.abort()
   }, [method.id, method.providerId])
 
+  const displayName = identity || email
   useEffect(() => {
     const box = viewport.current
     const content = text.current
@@ -51,17 +52,19 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
     observer.observe(content)
     measure()
     return () => observer.disconnect()
-  }, [identity])
+  }, [displayName])
 
-  return identity ? (
-    <span className="provider-identity" ref={viewport} title={identity}>
-      <span className="provider-identity-text" ref={text}>{identity}</span>
+  return displayName ? (
+    <span className="provider-identity" ref={viewport} title={displayName}>
+      <span className="provider-identity-text" ref={text}>{displayName}</span>
       <span className="provider-ellipsis" aria-hidden="true">…</span>
     </span>
   ) : null
 }
 
-export function AccountDetails({ name, email }: { name: string; email: string }) {
+export function AccountDetails({ name, email, onRename }: { name: string; email: string; onRename(name: string): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [methods, setMethods] = useState<SignInMethod[] | 'unavailable' | null>(null)
   const [confirmation, setConfirmation] = useState<SignInMethod | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -71,6 +74,16 @@ export function AccountDetails({ name, email }: { name: string; email: string })
     const request = new AbortController()
     void authClient.listAccounts({ fetchOptions: { signal: request.signal } }).then(({ data, error }) => {
       if (request.signal.aborted) return
+      const url = new URL(location.href)
+      const unlink = url.searchParams.get('unlink')
+      if (!error && data && data.length > 1 && (unlink === 'google' || unlink === 'github')) {
+        const matches = data.filter((account) => account.providerId === unlink)
+        if (matches.length === 1) setConfirmation({ id: matches[0].id, providerId: unlink })
+      }
+      if (unlink) {
+        url.searchParams.delete('unlink')
+        history.replaceState(history.state, '', url)
+      }
       setMethods(error || !data ? 'unavailable'
         : data.map(({ id, providerId }) => ({ id, providerId })))
     }).catch(() => {
@@ -103,14 +116,41 @@ export function AccountDetails({ name, email }: { name: string; email: string })
       <div className="account-profile">
         <span className="profile-icon"><InterfaceIcon name="account" /></span>
         <div>
-          {name && <strong>{name}</strong>}
+          {draft === null ? (
+            <button type="button" className="profile-rename" aria-label="Edit Copyrade name" onClick={() => setDraft(name)}>
+              <strong>{name || 'Copyrade account'}</strong> <InterfaceIcon name="edit" />
+            </button>
+          ) : (
+            <form className="profile-edit" onSubmit={async (event) => {
+              event.preventDefault()
+              const value = draft.trim()
+              if (!value || saving) return
+              setSaving(true)
+              setMessage('')
+              try {
+                const result = await authClient.updateUser({ name: value })
+                if (result.error) throw new Error()
+                onRename(value)
+                setDraft(null)
+              } catch {
+                setMessage('Could not save your name')
+              } finally {
+                setSaving(false)
+              }
+            }}>
+              <input autoFocus aria-label="Copyrade name" maxLength={64} value={draft}
+                onChange={(event) => setDraft(event.target.value)} disabled={saving} />
+              <button type="submit" className="secondary-button compact-button" disabled={saving || !draft.trim()}>Save</button>
+              <button type="button" className="secondary-button compact-button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+            </form>
+          )}
           <span className="profile-email">{email}</span>
         </div>
       </div>
       {confirmation ? (
         <RemovalConfirmation
           title={`Remove ${providerNames.get(confirmation.providerId) ?? confirmation.providerId}?`}
-          explanation="You’ll need to link this provider again with the same verified email before you can use it to sign in"
+          explanation={`Remove this method from ${email}? You’ll need to link it again before using it to sign in`}
           removing={removing}
           onCancel={() => { setConfirmation(null); setMessage('') }}
           onRemove={() => void removeMethod()}
@@ -131,7 +171,7 @@ export function AccountDetails({ name, email }: { name: string; email: string })
                     </span>
                     <div className="method-details">
                       <span>{label}</span>
-                      <ProviderIdentity method={method} />
+                      <ProviderIdentity method={method} email={email} />
                     </div>
                     {methods.length > 1 && (
                       <button type="button" className="secondary-button compact-button method-remove"

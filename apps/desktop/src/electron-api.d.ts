@@ -15,7 +15,7 @@ type ClipboardWriteResult =
 
 interface CopyradeDesktopApi {
   files: {
-    savePhoto(filename: string, bytes: Uint8Array): Promise<ClipboardWriteResult>
+    savePhoto(filename: string, bytes: Uint8Array, mode: 'clipboard' | 'download' | 'ask'): Promise<ClipboardWriteResult>
   }
   clipboard: {
     writeText(text: string): Promise<ClipboardWriteResult>
@@ -25,7 +25,10 @@ interface CopyradeDesktopApi {
     ): Promise<ClipboardWriteResult>
   }
   device: {
-    getStatus(): Promise<DeviceEnrollmentStatus>
+    getStatus(includeDevices: boolean): Promise<DeviceEnrollmentStatus>
+    getAccount(): Promise<{ ok: true; account: DesktopAccountSummary } | DeviceActionFailure>
+    rename(name: string): Promise<{ ok: true; name: string } | DeviceActionFailure>
+    signOut(): Promise<{ ok: true } | DeviceActionFailure>
     startEnrollment(): Promise<DeviceEnrollmentResult>
     pollEnrollment(): Promise<DeviceEnrollmentResult>
     cancelEnrollment(): Promise<CancelEnrollmentResult>
@@ -33,6 +36,9 @@ interface CopyradeDesktopApi {
     getPresenceTicket(): Promise<PresenceTicketResult>
   }
   system: {
+    setWindowAppearance(appearance: 'light' | 'dark'): Promise<void>
+    checkUpdates(): Promise<string>
+    openLink(link: 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<boolean>
     getLoginItemStatus(): Promise<LoginItemStatus>
     setLoginItem(enabled: boolean): Promise<LoginItemStatus>
     onPowerEvent(listener: (event: 'suspend' | 'resume') => void): () => void
@@ -75,6 +81,7 @@ type DeviceEnrollmentStatus =
       enrolled: true
       device: EnrolledDevice
       warning?: string
+      devices?: RegisteredPC[]
     }
 
 type SignalingTicketResult =
@@ -84,6 +91,10 @@ type SignalingTicketResult =
 type PresenceTicketResult =
   | { ok: true; ticket: string; presenceUrl: string; expiresAt: number }
   | { ok: false; error: string }
+
+export type RegisteredPC = EnrolledDevice & { online: boolean }
+type DesktopAccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string; googleName?: string }
+type DeviceActionFailure = { ok: false; error: string }
 
 declare global {
   interface Window {

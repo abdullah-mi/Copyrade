@@ -12,16 +12,16 @@ type PendingEnrollment = {
   intervalSeconds: number
 }
 
+type RegisteredDevice = { id: string; name: string; platform: 'windows'; createdAt: number }
+type AccountDevice = RegisteredDevice & { online: boolean }
+type AccountSummary = { name: string; email: string; providers: string[]; githubLogin?: string; googleName?: string }
+type DeviceActionFailure = { ok: false; error: string }
+
 type StoredCredential = {
   version: 1
   controlOrigin: string
   token: string
-  device: {
-    id: string
-    name: string
-    platform: 'windows'
-    createdAt: number
-  }
+  device: RegisteredDevice
 }
 
 export type DeviceEnrollmentResult =
@@ -53,6 +53,7 @@ export type DeviceEnrollmentStatus =
       enrolled: true
       device: StoredCredential['device']
       warning?: string
+      devices?: AccountDevice[]
     }
   | {
       enrolled: false
@@ -78,6 +79,26 @@ function normalizeControlOrigin(value: string): string {
   return url.origin
 }
 
+function isRegisteredDevice(value: unknown): value is RegisteredDevice {
+  return value !== null && typeof value === 'object' && 'id' in value && typeof value.id === 'string' &&
+    'name' in value && typeof value.name === 'string' && 'platform' in value && value.platform === 'windows' &&
+    'createdAt' in value && typeof value.createdAt === 'number'
+}
+
+function isAccountDevice(value: unknown): value is AccountDevice {
+  return isRegisteredDevice(value) && 'online' in value && typeof value.online === 'boolean'
+}
+
+function requestDeviceSession(credential: StoredCredential, path = '', options?: RequestInit) {
+  const headers = new Headers(options?.headers)
+  headers.set('authorization', 'Bearer ' + credential.token)
+  return fetch(credential.controlOrigin + '/api/device-session' + path, {
+    ...options,
+    headers,
+    signal: AbortSignal.timeout(8_000),
+  })
+}
+
 function isStoredCredential(value: unknown): value is StoredCredential {
   if (!value || typeof value !== 'object') return false
   const credential = value as Partial<StoredCredential>
@@ -86,11 +107,7 @@ function isStoredCredential(value: unknown): value is StoredCredential {
     typeof credential.controlOrigin === 'string' &&
     typeof credential.token === 'string' &&
     credential.token.startsWith('cpy_device_') &&
-    !!credential.device &&
-    typeof credential.device.id === 'string' &&
-    typeof credential.device.name === 'string' &&
-    credential.device.platform === 'windows' &&
-    typeof credential.device.createdAt === 'number'
+    isRegisteredDevice(credential.device)
   )
 }
 
@@ -111,6 +128,12 @@ export class DeviceEnrollmentManager {
     this.controlOrigin = normalizeControlOrigin(
       process.env.COPYRADE_CONTROL_URL ?? DEFAULT_CONTROL_ORIGIN,
     )
+  }
+
+  openAccount(unlink?: 'google' | 'github'): Promise<void> {
+    const url = new URL('/app?panel=account', this.controlOrigin)
+    if (unlink) url.searchParams.set('unlink', unlink)
+    return shell.openExternal(url.toString())
   }
 
   private credentialPath(): string {
@@ -157,15 +180,13 @@ export class DeviceEnrollmentManager {
     return value
   }
 
-  async status(): Promise<DeviceEnrollmentStatus> {
+  async status(includeDevices: boolean): Promise<DeviceEnrollmentStatus> {
     try {
       const credential = await this.loadCredential()
       if (!credential) return { enrolled: false }
 
       try {
-        const response = await fetch(`${credential.controlOrigin}/api/device-session`, {
-          headers: { authorization: `Bearer ${credential.token}` },
-        })
+        const response = await requestDeviceSession(credential, includeDevices ? '?include=devices' : '')
         if (response.status === 401) {
           await rm(this.credentialPath(), { force: true })
           this.pending = null
@@ -180,7 +201,8 @@ export class DeviceEnrollmentManager {
         if (!isStoredCredential(updated) || updated.device.id !== credential.device.id) {
           throw new Error('Device status did not match the saved registration.')
         }
-        return { enrolled: true, device: updated.device }
+        const devices = Array.isArray(body.devices) && body.devices.every(isAccountDevice) ? body.devices : undefined
+        return { enrolled: true, device: updated.device, devices }
       } catch {
         return {
           enrolled: true,
@@ -193,6 +215,78 @@ export class DeviceEnrollmentManager {
         enrolled: false,
         error: 'The saved device credential could not be read.',
       }
+    }
+  }
+
+  async account(): Promise<{ ok: true; account: AccountSummary } | DeviceActionFailure> {
+    try {
+      const credential = await this.loadCredential()
+      if (!credential) return { ok: false, error: 'Register this PC first' }
+      const response = await requestDeviceSession(credential, '/account')
+      if (response.status === 404 || response.status === 405) {
+        return { ok: false, error: 'Account details are unavailable here. Open your account in the browser' }
+      }
+      if (!response.ok) throw new Error('Account details unavailable')
+      const { name, email, providers, githubLogin, googleName } = await readResponseBody(response)
+      if (typeof name !== 'string' || typeof email !== 'string' ||
+        !Array.isArray(providers) || !providers.every((provider) => typeof provider === 'string')) {
+        throw new Error('Invalid account details')
+      }
+      return { ok: true, account: {
+        name, email, providers,
+        githubLogin: typeof githubLogin === 'string' ? githubLogin : undefined,
+        googleName: typeof googleName === 'string' ? googleName : undefined,
+      } }
+    } catch {
+      return { ok: false, error: 'Could not load account details' }
+    }
+  }
+
+  async rename(name: unknown): Promise<{ ok: true; name: string } | DeviceActionFailure> {
+    if (typeof name !== 'string' || !name.trim() || name.length > 64) {
+      return { ok: false, error: 'Enter a device name between 1 and 64 characters' }
+    }
+    try {
+      const credential = await this.loadCredential()
+      if (!credential) return { ok: false, error: 'Register this PC first' }
+      const response = await requestDeviceSession(credential, '', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      if (response.status === 405 || response.status === 401) {
+        const body = await readResponseBody(response)
+        return {
+          ok: false,
+          error: body.error === 'INVALID_DEVICE_CREDENTIAL' ? 'This PC is no longer registered' : 'Rename this PC in the web app',
+        }
+      }
+      if (!response.ok) throw new Error('Rename failed')
+      const body = await readResponseBody(response)
+      if (typeof body.name !== 'string') throw new Error('Invalid device name')
+      return { ok: true, name: body.name }
+    } catch {
+      return { ok: false, error: 'Could not rename this PC. Try again' }
+    }
+  }
+
+  async signOut(): Promise<{ ok: true } | DeviceActionFailure> {
+    try {
+      const credential = await this.loadCredential()
+      if (credential) {
+        const response = await requestDeviceSession(credential, '', { method: 'DELETE' })
+        if (response.status === 401 || response.status === 405) {
+          const body = await readResponseBody(response)
+          if (body.error !== 'INVALID_DEVICE_CREDENTIAL') return { ok: false, error: 'Remove this PC in the web app' }
+        } else if (response.status !== 204) {
+          throw new Error('Sign-out failed')
+        }
+      }
+      await rm(this.credentialPath(), { force: true })
+      this.pending = null
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'Could not sign out of this PC. Try again' }
     }
   }
 

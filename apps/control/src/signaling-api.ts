@@ -155,10 +155,17 @@ export async function requestDeviceConnection(
   if (!device) return json({ error: 'DEVICE_NOT_FOUND' }, 404)
 
   const coordinator = env.ACCOUNT_COORDINATOR.getByName(session.user.id)
+  const platform = typeof body.platform === 'string' &&
+    ['iPhone', 'iPad', 'Android', 'Windows', 'Mac', 'Linux'].includes(body.platform)
+    ? body.platform : 'Web browser'
+  const senderName = typeof body.senderName === 'string'
+    ? body.senderName.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 64) : ''
+  const senderId = typeof body.senderId === 'string' && /^[a-f0-9-]{36}$/.test(body.senderId) ? body.senderId : undefined
   const presenceResponse = await coordinator.fetch(
     new Request('https://account-coordinator/connection-request', {
       method: 'POST',
       headers: { 'x-copyrade-device-id': device.id },
+      body: JSON.stringify({ senderId, senderName: senderName || platform, computer: ['Windows', 'Mac', 'Linux'].includes(platform) }),
     }),
   )
   if (presenceResponse.status === 409) return json({ error: 'DEVICE_OFFLINE' }, 409)

@@ -100,6 +100,15 @@ device metadata from the API. Presence messages do not carry clipboard data,
 SDP, or ICE candidates. Electron also uses a single-instance lock so duplicate
 receiver processes do not compete for one device.
 
+A signed-in web app includes its display name, device category and a
+temporary page ID with its ten-second refresh. The coordinator forwards
+these fields to receivers on the same account. Each receiver shows up to
+16 active browser pages and expires entries after 25–30 seconds of silence.
+An online page can initiate a connection. A registered PC can also invite
+one recently active page via its presence socket. The coordinator derives
+the PC ID from that socket. Approval in the foreground browser starts the
+usual authenticated connection flow. Invitations expire after 30 seconds.
+
 See [ADR 0005](decisions/0005-persistent-device-presence.md).
 
 ## Desktop trust boundary
@@ -150,8 +159,9 @@ is currently no public Windows build.
 ### Original files
 
 The source build can save selected JPEG, PNG, HEIC, and HEIF files up to
-16 MiB. Windows checks the received bytes and waits for the user to choose a
-destination. The saved file preserves the bytes the browser supplied. See
+16 MiB. Windows verifies the bytes, then places a file reference on the
+clipboard by default. Users can also choose Save As or automatic downloads.
+The saved file preserves the bytes the browser supplied. See
 [ADR 0006](decisions/0006-desktop-storage-and-distribution.md).
 
 ### Network reliability

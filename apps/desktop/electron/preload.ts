@@ -4,6 +4,9 @@ const CLIPBOARD_WRITE_CHANNEL = 'clipboard:write-text'
 const CLIPBOARD_WRITE_IMAGE_CHANNEL = 'clipboard:write-image'
 const FILE_SAVE_CHANNEL = 'file:save-photo'
 const DEVICE_STATUS_CHANNEL = 'device:status'
+const DEVICE_ACCOUNT_CHANNEL = 'device:account'
+const DEVICE_RENAME_CHANNEL = 'device:rename'
+const DEVICE_SIGN_OUT_CHANNEL = 'device:sign-out'
 const DEVICE_ENROLL_START_CHANNEL = 'device:enroll-start'
 const DEVICE_ENROLL_POLL_CHANNEL = 'device:enroll-poll'
 const DEVICE_ENROLL_CANCEL_CHANNEL = 'device:enroll-cancel'
@@ -13,10 +16,13 @@ const SYSTEM_POWER_CHANNEL = 'system:power'
 const SYSTEM_LOGIN_ITEM_STATUS_CHANNEL = 'system:login-item-status'
 const SYSTEM_LOGIN_ITEM_SET_CHANNEL = 'system:login-item-set'
 
+const SYSTEM_WINDOW_APPEARANCE_CHANNEL = 'system:window-appearance'
+const SYSTEM_OPEN_LINK_CHANNEL = 'system:open-link'
+
 contextBridge.exposeInMainWorld('copyrade', {
   files: {
-    savePhoto: (filename: string, bytes: Uint8Array): Promise<unknown> =>
-      ipcRenderer.invoke(FILE_SAVE_CHANNEL, filename, bytes),
+    savePhoto: (filename: string, bytes: Uint8Array, mode: 'clipboard' | 'download' | 'ask'): Promise<unknown> =>
+      ipcRenderer.invoke(FILE_SAVE_CHANNEL, filename, bytes, mode),
   },
   clipboard: {
     writeText: (text: string): Promise<unknown> =>
@@ -25,7 +31,10 @@ contextBridge.exposeInMainWorld('copyrade', {
       ipcRenderer.invoke(CLIPBOARD_WRITE_IMAGE_CHANNEL, mimeType, bytes),
   },
   device: {
-    getStatus: (): Promise<unknown> => ipcRenderer.invoke(DEVICE_STATUS_CHANNEL),
+    getStatus: (includeDevices: boolean): Promise<unknown> => ipcRenderer.invoke(DEVICE_STATUS_CHANNEL, includeDevices),
+    getAccount: (): Promise<unknown> => ipcRenderer.invoke(DEVICE_ACCOUNT_CHANNEL),
+    rename: (name: string): Promise<unknown> => ipcRenderer.invoke(DEVICE_RENAME_CHANNEL, name),
+    signOut: (): Promise<unknown> => ipcRenderer.invoke(DEVICE_SIGN_OUT_CHANNEL),
     startEnrollment: (): Promise<unknown> => ipcRenderer.invoke(DEVICE_ENROLL_START_CHANNEL),
     pollEnrollment: (): Promise<unknown> =>
       ipcRenderer.invoke(DEVICE_ENROLL_POLL_CHANNEL),
@@ -37,6 +46,11 @@ contextBridge.exposeInMainWorld('copyrade', {
       ipcRenderer.invoke(DEVICE_PRESENCE_TICKET_CHANNEL),
   },
   system: {
+    setWindowAppearance: (appearance: 'light' | 'dark'): Promise<unknown> =>
+      ipcRenderer.invoke(SYSTEM_WINDOW_APPEARANCE_CHANNEL, appearance),
+    checkUpdates: (): Promise<string> => ipcRenderer.invoke('system:check-updates'),
+    openLink: (link: 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<unknown> =>
+      ipcRenderer.invoke(SYSTEM_OPEN_LINK_CHANNEL, link),
     getLoginItemStatus: (): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_LOGIN_ITEM_STATUS_CHANNEL),
     setLoginItem: (enabled: boolean): Promise<unknown> =>

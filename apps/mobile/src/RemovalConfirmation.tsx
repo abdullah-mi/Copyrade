@@ -1,4 +1,4 @@
-import { InterfaceIcon } from './InterfaceIcon'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 
 export function RemovalConfirmation({ title, explanation, removing = false, onCancel, onRemove }: {
   title: string

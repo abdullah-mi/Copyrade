@@ -65,7 +65,7 @@ npm start --workspace @copyrade/desktop
 
 The desktop app defaults to the hosted control plane. To enroll it:
 
-1. In Copyrade Desktop, select **Register this PC**. Copyrade uses the Windows
+1. In Copyrade, select **Register this PC** on **Receive**. The app uses the Windows
    computer name.
 2. In the browser, sign in if prompted and select **Approve device**.
 3. Wait for Electron to show that the PC is registered and online.

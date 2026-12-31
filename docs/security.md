@@ -48,6 +48,9 @@ not implement clipboard-content analytics or logging.
 - Electron keeps the device token in its main process and encrypts it on disk
   with `safeStorage` (Windows DPAPI). The renderer receives device metadata and
   short-lived tickets, not the credential.
+- A desktop device credential can read its account's name, email, linked
+  provider names, and device list. It can rename or revoke only its own device.
+  Provider linking and browser-session management require browser sign-in.
 - Removing a device marks it revoked. The coordinator closes matching sockets,
   while Electron's periodic credential check provides a fallback and removes
   the local encrypted credential after a `401` response.
@@ -63,8 +66,16 @@ not implement clipboard-content analytics or logging.
   only opposite roles naming the same registered device.
 - The coordinator accepts bounded signaling messages and relays only validated
   SDP and ICE data. Application code does not write these values to D1 or logs.
+- A connection request includes a browser platform and optional display name.
+  The browser saves the name locally. The coordinator forwards the label to
+  the receiver for display only. Authorization uses the signed-in session.
 - Presence is a separate channel. Browser observers receive online device IDs
   and must use the account-gated API to obtain device metadata.
+  While the web app is open, its display name, device category and a
+  per-page ID are visible to registered PCs on that account. These values
+  identify the invitation target only. A PC invitation cannot initiate
+  clipboard access. The browser requires approval and requests fresh
+  signaling credentials through the normal account and device checks.
 
 ### Clipboard and Electron boundary
 
@@ -89,9 +100,22 @@ and network checks are tracked in [`compatibility.md`](compatibility.md).
 ## Photo file delivery
 
 Photo files travel over the DataChannel. The receiver checks the byte count
-and SHA-256 before offering a save, keeps one pending file up to 16 MiB in
-memory, and validates the suggested filename before opening Save As. The
-receiver writes to the chosen destination and never opens the file automatically.
+and SHA-256 before delivery. For clipboard delivery, Windows needs a file
+path. Copyrade keeps one photo up to 16 MiB under the app's user data
+directory for up to an hour, replacing it on the next file copy. Cleanup
+runs on quit and again at startup in case the process stopped unexpectedly.
+Save As and automatic downloads create permanent copies. Copyrade never
+opens received files automatically. Optional text and image previews are
+off by default. With previews enabled, Copyrade keeps the latest text in
+memory for copying. The latest image or photo file stays in memory for
+Save as even with previews disabled. A new transfer or signing out clears
+the previous receipt.
+
+When loading account details, the Worker requests display names from
+the linked providers through Better Auth. If needed, it looks up a public
+GitHub username by numeric ID. Only display labels reach the PC. Unlinking requires confirmation
+in a signed-in browser. Desktop update checks contact GitHub's public
+release API without account credentials. Automatic checks are opt-in.
 
 ## Planned controls
 

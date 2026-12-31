@@ -89,8 +89,9 @@ operation.
 `FILE_TRANSFER_START` carries the filename, exact byte length, chunk count,
 and lowercase SHA-256 digest. The sender reuses the existing binary chunk
 and end messages with 45 KiB chunks. One file up to 16 MiB is held in memory
-while Windows verifies the bytes and waits for the user to save it. Windows
-sends `FILE_ACK` with the transfer ID and byte length after the file is saved.
+while Windows verifies the bytes. Windows sends `FILE_ACK` with the transfer ID
+and byte length after publishing the file reference to the clipboard or
+completing the chosen save operation.
 The receiver discards pending bytes on disconnect or timeout.
 
 ## `ERROR`

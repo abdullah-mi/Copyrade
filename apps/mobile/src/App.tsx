@@ -1,13 +1,14 @@
+import { Checkbox } from '../../../ui/Checkbox'
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent as ReactChangeEvent,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
 import {
@@ -19,9 +20,12 @@ import {
 import type { ImageMimeType } from '@copyrade/protocol'
 import { authClient } from './auth-client'
 import { AccountDetails } from './AccountDetails'
-import { DeliveryTime } from './DeliveryTime'
+import { DeliveryTime } from '../../../ui/DeliveryTime'
 import { DeviceTile } from './DeviceTile'
-import { InterfaceIcon } from './InterfaceIcon'
+import { AppearanceSetting } from '../../../ui/AppearanceSetting'
+import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
+import { useTheme } from '../../../ui/useTheme'
 import { RemovalConfirmation } from './RemovalConfirmation'
 import './App.css'
 
@@ -37,10 +41,7 @@ const MANUAL_SEND_DELAY_MS = 1_000
 const MAX_DIAGNOSTIC_IMAGE_BYTES = 16 * 1024 * 1024
 const AUTO_CONNECT_STORAGE_KEY = 'copyrade:auto-connect'
 const DISCONNECT_CONFIRMATION_STORAGE_KEY = 'copyrade:confirm-disconnect-all'
-const THEME_STORAGE_KEY = 'copyrade:theme'
-const THEMES = ['system', 'light', 'dark'] as const
-type Theme = (typeof THEMES)[number]
-type Panel = { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove' | 'rename'; deviceId: string }
+type Panel = { kind: 'invite'; deviceId: string; expiresAt: number; pending: boolean; decline(): void } | { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove' | 'rename'; deviceId: string }
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -113,26 +114,30 @@ function getImageDimensions(blob: Blob): Promise<{ width: number; height: number
   })
 }
 
-function CopyradeWordmark() {
-  return <h1 id="page-title" className="transfer-wordmark"><span className="sr-only">Copyrade</span></h1>
+function senderPlatform() {
+  const agent = navigator.userAgent
+  if (/iPhone/.test(agent)) return 'iPhone'
+  if (/iPad/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad'
+  if (/Android/.test(agent)) return 'Android'
+  if (/Windows/.test(agent)) return 'Windows'
+  if (/Macintosh/.test(agent)) return 'Mac'
+  if (/Linux/.test(agent)) return 'Linux'
+  return 'Web browser'
 }
 
-function animateCheckboxPress(event: ReactPointerEvent<HTMLSpanElement>) {
-  if (event.button !== 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const bounds = event.currentTarget.getBoundingClientRect()
-  const ripple = event.currentTarget.querySelector<HTMLElement>('.checkbox-ripple')
-  if (!ripple) return
-  ripple.getAnimations().forEach((animation) => animation.cancel())
-  ripple.style.left = `${event.clientX - bounds.left}px`
-  ripple.style.top = `${event.clientY - bounds.top}px`
-  ripple.animate([
-    { transform: 'translate(-50%, -50%) scale(0.2)', opacity: 0.2 },
-    { transform: 'translate(-50%, -50%) scale(2.6)', opacity: 0 },
-  ], { duration: 240, easing: 'ease-out' })
-}
+const senderNameKey = 'copyrade:sender-name'
 
 function App() {
-  const [panel, setPanel] = useState<Panel | null>(null)
+  const [senderId] = useState(() => crypto.randomUUID?.())
+  const [senderName, setSenderName] = useState(() => {
+    try {
+      return localStorage.getItem(senderNameKey) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const [panel, setPanel] = useState<Panel | null>(() =>
+    new URLSearchParams(location.search).get('panel') === 'account' ? { kind: 'account' } : null)
   const [deviceNameDraft, setDeviceNameDraft] = useState('')
   const [renameError, setRenameError] = useState('')
   const [isRenamingDevice, setIsRenamingDevice] = useState(false)
@@ -144,14 +149,7 @@ function App() {
   const textField = useRef<HTMLTextAreaElement>(null)
   const headerPanel = panel?.kind === 'settings' || panel?.kind === 'account' ? panel.kind : null
   const dialogOpen = Boolean(panel) && headerPanel === null
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
-      return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system'
-    } catch {
-      return 'system'
-    }
-  })
+  const { theme, changeTheme } = useTheme()
   const [session, setSession] = useState<AuthSession | null>(null)
   const [sessionCheck, setSessionCheck] = useState<'pending' | 'ready' | 'failed'>('pending')
   const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0)
@@ -246,28 +244,6 @@ function App() {
     const trigger = headerPanel === 'settings' ? settingsButton : accountButton
     setPanel(null)
     trigger.current?.focus()
-  }
-
-  useEffect(() => {
-    const appearance = window.matchMedia('(prefers-color-scheme: dark)')
-    function updateTheme() {
-      document.documentElement.dataset.theme = theme === 'system'
-        ? appearance.matches ? 'dark' : 'light'
-        : theme
-    }
-    updateTheme()
-    if (theme !== 'system') return
-    appearance.addEventListener('change', updateTheme)
-    return () => appearance.removeEventListener('change', updateTheme)
-  }, [theme])
-
-  function changeTheme(value: Theme) {
-    setTheme(value)
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, value)
-    } catch {
-      // The choice still applies until the page reloads.
-    }
   }
 
   function clearPasteRequestTimer() {
@@ -452,6 +428,31 @@ function App() {
     }
   }, [session, refreshDevices])
 
+  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
+  const receiveInvitation = useEffectEvent((deviceId: string, expiresAt: number, decline: () => void) => {
+    if (panel || !session || authStatus !== 'idle' || isEnrollmentPage || connectionRequest.current ||
+        document.visibilityState !== 'visible' || expiresAt <= Date.now() ||
+        (connection.state !== 'disconnected' && connection.state !== 'failed') ||
+        !devices.some((device) => device.id === deviceId && device.online)) return
+    autoConnectPaused.current = true
+    const pending = Boolean(pendingImage.current || (clipboardText && clipboardText !== lastSentText.current))
+    setPanel({ kind: 'invite', deviceId, expiresAt, pending, decline })
+  })
+
+  useEffect(() => {
+    if (panel?.kind !== 'invite') return
+    const timer = setTimeout(() => setPanel(null), Math.max(0, panel.expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [panel])
+
+  const describeBrowser = useEffectEvent(() => {
+    const platform = senderPlatform()
+    return JSON.stringify({
+      type: 'refresh', senderId, name: senderName.trim() || platform,
+      computer: ['Windows', 'Mac', 'Linux'].includes(platform),
+    })
+  })
+
   useEffect(() => {
     if (!session) return
     let disposed = false
@@ -471,14 +472,25 @@ function App() {
           'copyrade-presence-v1',
           authorization.ticket,
         ])
+        let sharePresence = false
+        function refresh() {
+          if (socket?.readyState === WebSocket.OPEN) socket.send(sharePresence && senderId ? describeBrowser() : 'refresh')
+        }
         socket.onopen = () => {
-          socket?.send('refresh')
-          refreshTimer = setInterval(() => socket?.send('refresh'), 10_000)
+          refreshTimer = setInterval(refresh, 10_000)
         }
         socket.onmessage = (event) => {
           if (typeof event.data !== 'string' || event.data.length > 4096) return
           try {
             const message: unknown = JSON.parse(event.data)
+            if (message && typeof message === 'object' && 'type' in message && message.type === 'invite' &&
+                'deviceId' in message && typeof message.deviceId === 'string' &&
+                'expiresAt' in message && typeof message.expiresAt === 'number') {
+              receiveInvitation(message.deviceId, message.expiresAt, () => {
+                if (socket?.readyState === WebSocket.OPEN) socket.send('decline:' + message.deviceId)
+              })
+              return
+            }
             if (
               message &&
               typeof message === 'object' &&
@@ -486,6 +498,10 @@ function App() {
               message.type === 'presence'
             ) {
               retryDelay = 1_000
+              if ('browserPresence' in message && message.browserPresence === true && !sharePresence) {
+                sharePresence = true
+                refresh()
+              }
               void refreshDevices()
             }
           } catch {
@@ -515,7 +531,7 @@ function App() {
       if (refreshTimer) clearInterval(refreshTimer)
       socket?.close(1000, 'Presence stopped')
     }
-  }, [session, refreshDevices])
+  }, [session, refreshDevices, senderId])
 
   useEffect(() => {
     function recordDelivery(label = 'Sent') {
@@ -594,7 +610,7 @@ function App() {
       (result) => {
         transferInFlight.current = false
         if (result.ok) {
-          recordDelivery('Saved on Windows')
+          recordDelivery('Received on Windows')
         } else {
           setTransferStatus('error')
           setTransferMessage(result.remoteMessage ?? 'The file transfer did not complete.')
@@ -660,7 +676,7 @@ function App() {
       const ticketResponse = await fetch('/api/connection-requests', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ deviceId }),
+        body: JSON.stringify({ deviceId, senderId, senderName: senderName.trim(), platform: senderPlatform() }),
         signal: request.signal,
       })
       const authorization = (await ticketResponse.json()) as {
@@ -693,9 +709,7 @@ function App() {
         setIsRequestingConnection(false)
       }
     }
-  }, [])
-
-  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
+  }, [senderName, senderId])
 
   useEffect(() => {
     if (!session || authStatus !== 'idle' || isEnrollmentPage) return
@@ -711,7 +725,7 @@ function App() {
   }, [session, authStatus, isEnrollmentPage, refreshDevices])
 
   useEffect(() => {
-    if (!session || authStatus !== 'idle' || !autoConnect || isEnrollmentPage ||
+    if (!session || authStatus !== 'idle' || !autoConnect || isEnrollmentPage || panel?.kind === 'invite' ||
         (connectionState !== 'disconnected' && connectionState !== 'failed') ||
         isRequestingConnection) return
 
@@ -725,7 +739,7 @@ function App() {
       void handleConnect(deviceId)
     }, 0)
     return () => clearTimeout(timer)
-  }, [session, authStatus, autoConnect, devices, isEnrollmentPage, connectionState,
+  }, [session, authStatus, autoConnect, devices, isEnrollmentPage, panel?.kind, connectionState,
     isRequestingConnection, clipboardText, handleConnect])
 
   function handleAutoConnectChange(enabled: boolean) {
@@ -895,7 +909,7 @@ function App() {
       const bytes = new Uint8Array(await file.arrayBuffer())
       if (generation !== fileConnectionGeneration.current) throw new Error('The connection changed.')
       await sender.sendFile(file.name, bytes)
-      setTransferMessage((current) => current === 'Sending file…' ? 'Save the file in Copyrade Desktop.' : current)
+      setTransferMessage((current) => current === 'Sending file…' ? 'Waiting for Windows' : current)
     } catch {
       transferInFlight.current = false
       setTransferStatus('error')
@@ -968,9 +982,11 @@ function App() {
 
     try {
       const enrollmentCode = new URL(location.href).searchParams.get('enroll')
+      const unlink = new URL(location.href).searchParams.get('unlink')
+      const accountPath = '/app?panel=account' + (unlink === 'google' || unlink === 'github' ? '&unlink=' + unlink : '')
       const callbackURL = enrollmentCode
         ? `/app?enroll=${encodeURIComponent(enrollmentCode)}`
-        : '/app'
+        : panel?.kind === 'account' ? accountPath : '/app'
       const result = await authClient.signIn.social({
         provider,
         callbackURL,
@@ -1192,20 +1208,26 @@ function App() {
             <InterfaceIcon name="account" />
           </button>
           {headerPanel === 'settings' && (
-            <section className="header-panel header-panel--settings" id="settings-panel" aria-label="Settings">
-              <fieldset className="theme-setting">
-                <legend>Appearance</legend>
-                <div className="theme-options" data-selection={theme}>
-                  {THEMES.map((value) => (
-                    <label key={value}>
-                      <input className="sr-only" type="radio" name="appearance" value={value}
-                        checked={theme === value} onChange={() => changeTheme(value)} />
-                      <span>{value[0].toUpperCase() + value.slice(1)}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="auto-connect-setting">
+            <section className="header-panel header-panel--settings settings-list" id="settings-panel" aria-label="Settings">
+              <button type="button" className="setting-row account-shortcut"
+                onClick={() => setPanel({ kind: 'account' })}>
+                Manage account <InterfaceIcon name="chevron" />
+              </button>
+              <AppearanceSetting theme={theme} onChange={changeTheme} />
+              <label className="setting-row sender-setting">
+                Device name
+                <input value={senderName} placeholder={senderPlatform()} maxLength={64}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setSenderName(value)
+                    try {
+                      localStorage.setItem(senderNameKey, value)
+                    } catch {
+                      // The current tab can still use the name.
+                    }
+                  }} />
+              </label>
+              <div className="setting-row auto-connect-setting">
                 <label htmlFor="auto-connect">Auto connect</label>
                 <div className="setting-help" data-open={showAutoConnectHelp}>
                   <button type="button" className="icon-button" aria-label="About auto connect"
@@ -1217,25 +1239,20 @@ function App() {
                     Connects automatically when exactly one PC is online. Disconnect pauses it until you connect again
                   </p>
                 </div>
-                <span className="checkbox-control" onPointerDown={animateCheckboxPress}>
-                  <input id="auto-connect" type="checkbox" checked={autoConnect}
+                <Checkbox id="auto-connect" checked={autoConnect}
                     onChange={(event) => handleAutoConnectChange(event.target.checked)} />
-                  <span className="checkbox-ripple" aria-hidden="true" />
-                </span>
               </div>
-              <label className="auto-connect-setting">
+              <label className="setting-row auto-connect-setting">
                 Confirm disconnect all
-                <span className="checkbox-control" onPointerDown={animateCheckboxPress}>
-                  <input type="checkbox" checked={confirmDisconnectAll}
+                <Checkbox checked={confirmDisconnectAll}
                     onChange={(event) => changeDisconnectConfirmation(event.target.checked)} />
-                  <span className="checkbox-ripple" aria-hidden="true" />
-                </span>
               </label>
             </section>
           )}
           {headerPanel === 'account' && (
             <section className="header-panel header-panel--account" id="account-panel" aria-labelledby="account-title">
-              <AccountDetails name={session.user.name} email={session.user.email} />
+              <AccountDetails name={session.user.name} email={session.user.email}
+                onRename={(name) => setSession({ ...session, user: { ...session.user, name } })} />
               <button type="button" className="secondary-button compact-button"
                 onClick={() => void handleSignOut()} disabled={authStatus !== 'idle'}>
                 {authStatus === 'signing-out' ? 'Signing out…' : 'Sign out'}
@@ -1260,6 +1277,7 @@ function App() {
                 </span>
                 <h2 id="panel-title" ref={dialogHeading} tabIndex={-1}>
                   {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?'
+                    : panel?.kind === 'invite' ? 'Connect to ' + (managedDevice?.name ?? 'PC') + '?'
                     : panel?.kind === 'rename' ? 'Rename PC' : managedDevice?.name ?? 'Device'}
                 </h2>
                 {panel?.kind === 'device' && managedDevice && (
@@ -1274,6 +1292,23 @@ function App() {
                 <InterfaceIcon name="close" />
               </button>
             </div>
+            {panel?.kind === 'invite' && (
+              <>
+                <p>{panel.pending
+                  ? 'Connecting will send your pending transfer to this PC'
+                  : 'This PC wants to receive transfers from this device'}</p>
+                <div className="panel-actions">
+                  <button type="button" className="secondary-button compact-button"
+                    onClick={() => { panel.decline(); setPanel(null) }}>Decline</button>
+                  <button type="button" className="secondary-button compact-button"
+                    disabled={!managedDevice?.online || canDisconnect}
+                    onClick={() => {
+                      setPanel(null)
+                      if (panel.expiresAt > Date.now()) void handleConnect(panel.deviceId)
+                    }}>Connect</button>
+                </div>
+              </>
+            )}
             {panel?.kind === 'disconnect-all' && (
               <>
                 <p id="disconnect-all-description">Active transfers will stop and Auto connect will pause until you connect again</p>

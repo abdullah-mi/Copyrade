@@ -7,12 +7,15 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   powerMonitor,
+  shell,
   Tray,
 } from 'electron'
 import type { IpcMainInvokeEvent, WebFrameMain } from 'electron'
 import { join } from 'node:path'
-import { savePhotoFile, validatePhotoFile } from './photo-file.js'
+import { checkWindowsRelease } from './updates.js'
+import { ClipboardFiles, downloadPhoto, savePhotoFile, validatePhotoFile } from './photo-file.js'
 import { pathToFileURL } from 'node:url'
 import {
   clipboardWriteFailure,
@@ -29,6 +32,9 @@ const CLIPBOARD_WRITE_CHANNEL = 'clipboard:write-text'
 const CLIPBOARD_WRITE_IMAGE_CHANNEL = 'clipboard:write-image'
 const FILE_SAVE_CHANNEL = 'file:save-photo'
 const DEVICE_STATUS_CHANNEL = 'device:status'
+const DEVICE_ACCOUNT_CHANNEL = 'device:account'
+const DEVICE_RENAME_CHANNEL = 'device:rename'
+const DEVICE_SIGN_OUT_CHANNEL = 'device:sign-out'
 const DEVICE_ENROLL_START_CHANNEL = 'device:enroll-start'
 const DEVICE_ENROLL_POLL_CHANNEL = 'device:enroll-poll'
 const DEVICE_ENROLL_CANCEL_CHANNEL = 'device:enroll-cancel'
@@ -37,6 +43,9 @@ const DEVICE_PRESENCE_TICKET_CHANNEL = 'device:presence-ticket'
 const SYSTEM_POWER_CHANNEL = 'system:power'
 const SYSTEM_LOGIN_ITEM_STATUS_CHANNEL = 'system:login-item-status'
 const SYSTEM_LOGIN_ITEM_SET_CHANNEL = 'system:login-item-set'
+const SYSTEM_WINDOW_APPEARANCE_CHANNEL = 'system:window-appearance'
+const SYSTEM_OPEN_LINK_CHANNEL = 'system:open-link'
+const REPOSITORY_URL = 'https://github.com/abdullah-mi/Copyrade'
 const DESKTOP_ICON_PATH = join(__dirname, '..', 'assets', 'copyrade.ico')
 const TRAY_ICON_PATH = join(__dirname, '..', 'assets', 'copyrade-tray.png')
 
@@ -44,6 +53,7 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
 let savingPhoto = false
+const clipboardFiles = new ClipboardFiles(join(app.getPath('userData'), 'clipboard-files'))
 const deviceEnrollment = new DeviceEnrollmentManager()
 
 function rendererEntryPath(): string {
@@ -115,13 +125,26 @@ async function writeClipboardImage(
   }
 }
 
+function windowControls(dark: boolean): Electron.TitleBarOverlayOptions {
+  return {
+    color: '#00000000',
+    symbolColor: dark ? '#e5e7eb' : '#22252c',
+    height: 42,
+  }
+}
+
 function createWindow(show = true): void {
   mainWindow = new BrowserWindow({
     width: 720,
     height: 680,
     minWidth: 520,
     minHeight: 560,
-    backgroundColor: '#f4f7fb',
+    title: 'Copyrade',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0c0e' : '#f7f7f5',
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: windowControls(nativeTheme.shouldUseDarkColors),
+    }),
     icon: DESKTOP_ICON_PATH,
     show,
     webPreferences: {
@@ -132,6 +155,7 @@ function createWindow(show = true): void {
     },
   })
 
+  if (process.platform === 'win32') mainWindow.removeMenu()
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== pathToFileURL(rendererEntryPath()).toString()) {
@@ -222,7 +246,7 @@ async function createTray(): Promise<void> {
 
 ipcMain.handle(CLIPBOARD_WRITE_CHANNEL, writeClipboardText)
 ipcMain.handle(CLIPBOARD_WRITE_IMAGE_CHANNEL, writeClipboardImage)
-ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknown) => {
+ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknown, mode: unknown) => {
   const window = mainWindow
   if (!window || !isTrustedSender(event.senderFrame)) {
     return clipboardWriteFailure('UNTRUSTED_SENDER', 'The save request was not trusted.')
@@ -233,6 +257,17 @@ ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknow
 
   savingPhoto = true
   try {
+    if (mode === 'clipboard') {
+      await clipboardFiles.publish(file.filename, file.bytes, async (path) => {
+        await clipboard.write([new ClipboardItem({ 'text/uri-list': pathToFileURL(path).href })])
+      })
+      return { ok: true, byteLength: file.bytes.byteLength }
+    }
+    if (mode === 'download') {
+      await downloadPhoto(app.getPath('downloads'), file.filename, file.bytes)
+      return { ok: true, byteLength: file.bytes.byteLength }
+    }
+    if (mode !== 'ask') return clipboardWriteFailure('INVALID_PAYLOAD', 'Unknown file action')
     const destination = await dialog.showSaveDialog(window, {
       title: 'Save received photo',
       defaultPath: join(app.getPath('downloads'), file.filename),
@@ -243,16 +278,29 @@ ipcMain.handle(FILE_SAVE_CHANNEL, async (event, filename: unknown, bytes: unknow
     await savePhotoFile(destination.filePath, file.bytes)
     return { ok: true, byteLength: file.bytes.byteLength }
   } catch {
-    return clipboardWriteFailure('WRITE_FAILED', 'Windows could not save the file.')
+    return clipboardWriteFailure('WRITE_FAILED', mode === 'clipboard' ? 'Windows could not copy the file' : 'Windows could not save the file')
   } finally {
     savingPhoto = false
   }
 })
-ipcMain.handle(DEVICE_STATUS_CHANNEL, (event) => {
+ipcMain.handle(DEVICE_STATUS_CHANNEL, (event, includeDevices: unknown) => {
   if (!isTrustedSender(event.senderFrame)) {
     return { enrolled: false, error: 'The device request was not trusted.' }
   }
-  return deviceEnrollment.status()
+  return deviceEnrollment.status(includeDevices === true)
+})
+ipcMain.handle(DEVICE_ACCOUNT_CHANNEL, (event) => {
+  if (!isTrustedSender(event.senderFrame)) return { ok: false, error: 'The account request was not trusted.' }
+  return deviceEnrollment.account()
+})
+ipcMain.handle(DEVICE_RENAME_CHANNEL, (event, name: unknown) => {
+  if (!isTrustedSender(event.senderFrame)) return { ok: false, error: 'The device request was not trusted.' }
+  return deviceEnrollment.rename(name)
+})
+ipcMain.handle(DEVICE_SIGN_OUT_CHANNEL, (event) => {
+  if (!isTrustedSender(event.senderFrame)) return { ok: false, error: 'The sign-out request was not trusted.' }
+  clipboardFiles.clear()
+  return deviceEnrollment.signOut()
 })
 ipcMain.handle(DEVICE_ENROLL_START_CHANNEL, (event) => {
   if (!isTrustedSender(event.senderFrame)) {
@@ -297,6 +345,34 @@ ipcMain.handle(SYSTEM_LOGIN_ITEM_SET_CHANNEL, (event, enabled: unknown) => {
   return setLoginItem(enabled)
 })
 
+ipcMain.handle(SYSTEM_WINDOW_APPEARANCE_CHANNEL, (event, appearance: unknown) => {
+  if (!isTrustedSender(event.senderFrame) || process.platform !== 'win32') return
+  if (appearance !== 'light' && appearance !== 'dark') return
+  mainWindow?.setTitleBarOverlay(windowControls(appearance === 'dark'))
+})
+
+ipcMain.handle('system:check-updates', async (event) => {
+  if (!isTrustedSender(event.senderFrame)) return 'Update check unavailable'
+  return checkWindowsRelease(app.getVersion()).catch(() => 'Could not check for updates')
+})
+
+ipcMain.handle(SYSTEM_OPEN_LINK_CHANNEL, async (event, link: unknown) => {
+  if (!isTrustedSender(event.senderFrame)) return false
+  try {
+    if (link === 'account') await deviceEnrollment.openAccount()
+    else if (link === 'unlink-google' || link === 'unlink-github') {
+      await deviceEnrollment.openAccount(link === 'unlink-google' ? 'google' : 'github')
+    }
+    else if (link === 'github') await shell.openExternal(REPOSITORY_URL)
+    else if (link === 'releases') await shell.openExternal(REPOSITORY_URL + '/releases')
+    else if (link === 'privacy') await shell.openExternal(REPOSITORY_URL + '/blob/main/docs/security.md')
+    else return false
+    return true
+  } catch {
+    return false
+  }
+})
+
 const isSquirrelEvent = handleSquirrelEvent(process.argv[1])
 const hasSingleInstanceLock = !isSquirrelEvent && app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock && !isSquirrelEvent) {
@@ -309,9 +385,11 @@ if (!hasSingleInstanceLock && !isSquirrelEvent) {
 
 app.on('before-quit', () => {
   isQuitting = true
+  clipboardFiles.clear()
 })
 
 if (hasSingleInstanceLock) app.whenReady().then(async () => {
+  await clipboardFiles.sweep().catch(() => undefined)
   await createTray().catch(() => {
     tray = null
   })
