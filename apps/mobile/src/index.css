@@ -43,13 +43,13 @@
   color-scheme: dark;
   --heading: #f2f2f2;
   --muted: #b6b7bf;
-  --page: #191a1d;
-  --surface: #222328;
+  --page: #0b0c0e;
+  --surface: #15171b;
   --border: #53545d;
   --accent: #9bcdff;
   --accent-ink: #142b43;
   --accent-hover: #b3d9ff;
-  --secondary-hover: #34363d;
+  --secondary-hover: #272a31;
   --focus: #9bcdff;
   --device-online: #4e6d85;
   --device-ink: #e8f5ff;
@@ -57,8 +57,8 @@
   --connected-ink: #bcefff;
   --connected-ring: #8acbff;
   --refresh-ink: #ecedf2;
-  --file-button: #424956;
-  --file-button-pressed: #53647b;
+  --file-button: #353e4d;
+  --file-button-pressed: #46566b;
   --tooltip-surface: #101115;
   --tooltip-border: #454751;
   --danger-pressed: #ab2e33;
