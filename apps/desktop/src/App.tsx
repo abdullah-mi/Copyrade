@@ -172,7 +172,7 @@ function App() {
       if (request !== deviceStatusRequest.current) return
       if (result.enrolled) {
         showRegisteredDevice(result.device.name, result.warning)
-        if (includeDevices) setRegisteredPCs(result.devices)
+        if (includeDevices && result.devices) setRegisteredPCs(result.devices)
       } else if (result.error) {
         setEnrollmentState('error')
         setEnrollmentMessage(result.error)
@@ -255,10 +255,10 @@ function App() {
     function refreshOnReturn() {
       if (document.visibilityState === 'visible') refresh()
     }
-    document.addEventListener('visibilitychange', refreshOnReturn)
+    window.addEventListener('focus', refreshOnReturn)
     return () => {
       clearInterval(interval)
-      document.removeEventListener('visibilitychange', refreshOnReturn)
+      window.removeEventListener('focus', refreshOnReturn)
     }
   }, [enrollmentState, page, refreshDeviceStatus])
 

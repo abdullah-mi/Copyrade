@@ -100,6 +100,15 @@ after 1, 2, 4, 8, 16, then 30 seconds. Revocation stops retries.
 Replacing the presence socket leaves an active WebRTC transfer running.
 A new transfer connection requires a separate signaling ticket.
 
+The Windows renderer keeps heartbeat timers active in the tray. The main
+process skips requests for the full device list while the window is hidden
+or minimized. Restoring focus refreshes the list on the Receive page.
+
+If a PC goes offline during a connection attempt, the next device list
+that shows it online clears the offline warning. With Auto connect enabled,
+the visible web app can try again when exactly one PC is online. Manual
+disconnect pauses automatic attempts, and unsent drafts block them.
+
 Browser observers receive only online device IDs and then refetch authorized
 device metadata from the API. Presence messages do not carry clipboard data,
 SDP, or ICE candidates. Electron also uses a single-instance lock so duplicate

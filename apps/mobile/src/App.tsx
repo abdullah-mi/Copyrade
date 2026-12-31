@@ -30,6 +30,7 @@ import { useTheme } from '../../../ui/useTheme'
 import { RemovalConfirmation } from './RemovalConfirmation'
 import './App.css'
 
+const DEVICE_OFFLINE_MESSAGE = 'That Windows device is offline.'
 const connection = new DevelopmentConnection()
 
 type ClipboardStatus = 'idle' | 'reading' | 'success' | 'error'
@@ -200,7 +201,7 @@ function App() {
   const clipboardImage = useRef<Blob | null>(null)
   const pendingImage = useRef<Blob | null>(null)
   const connectionRequest = useRef<AbortController | null>(null)
-  const attemptedConnectionThisVisit = useRef(false)
+  const attemptedDevice = useRef<{ id: string; offline: boolean } | null>(null)
   const autoConnectPaused = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -257,6 +258,15 @@ function App() {
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
     if (epoch !== deviceRefreshEpoch.current) return
+    const attempted = attemptedDevice.current
+    if (attempted) {
+      const pc = body.devices.find((device) => device.id === attempted.id)
+      if (pc && !pc.online) attempted.offline = true
+      if (!pc || (attempted.offline && pc.online)) {
+        attemptedDevice.current = null
+        setConnectionError((error) => error === DEVICE_OFFLINE_MESSAGE ? '' : error)
+      }
+    }
     setDevices(body.devices)
     setDeviceMessage('')
   }, [])
@@ -604,7 +614,7 @@ function App() {
     const request = new AbortController()
     connectionRequest.current = request
     autoConnectPaused.current = false
-    attemptedConnectionThisVisit.current = true
+    attemptedDevice.current = { id: deviceId, offline: false }
     setIsRequestingConnection(true)
     setConnectionError('')
     setActiveDeviceId(deviceId)
@@ -620,12 +630,17 @@ function App() {
         error?: string
       }
       if (request.signal.aborted) return
+      if (authorization.error === 'DEVICE_OFFLINE') {
+        deviceRefreshEpoch.current += 1
+        attemptedDevice.current = { id: deviceId, offline: true }
+        setDevices((current) => current.map((device) =>
+          device.id === deviceId ? { ...device, online: false } : device))
+        throw new Error(DEVICE_OFFLINE_MESSAGE)
+      }
       if (!ticketResponse.ok || !authorization.ticket) {
         throw new Error(
           authorization.error === 'DEVICE_NOT_FOUND'
             ? 'That Windows device is no longer registered.'
-            : authorization.error === 'DEVICE_OFFLINE'
-              ? 'That Windows device is offline.'
             : 'Signaling authorization could not be created.',
         )
       }
@@ -652,7 +667,7 @@ function App() {
 
     function refreshOnReturn() {
       if (document.visibilityState !== 'visible') return
-      attemptedConnectionThisVisit.current = false
+      if (!attemptedDevice.current?.offline) attemptedDevice.current = null
       void refreshDevices().catch(() => undefined)
     }
 
@@ -669,7 +684,7 @@ function App() {
     if (online.length !== 1) return
     const deviceId = online[0].id
     const timer = setTimeout(() => {
-      if (document.visibilityState !== 'visible' || attemptedConnectionThisVisit.current ||
+      if (document.visibilityState !== 'visible' || attemptedDevice.current ||
           autoConnectPaused.current || transferInFlight.current || pendingImage.current ||
           (clipboardText && clipboardText !== lastSentText.current)) return
       void handleConnect(deviceId)
@@ -681,7 +696,7 @@ function App() {
   function handleAutoConnectChange(enabled: boolean) {
     if (enabled) {
       autoConnectPaused.current = false
-      attemptedConnectionThisVisit.current = false
+      if (!attemptedDevice.current?.offline) attemptedDevice.current = null
     }
     setAutoConnect(enabled)
     try {
@@ -1045,6 +1060,10 @@ function App() {
         disconnectFromDevice()
       }
       deviceRefreshEpoch.current += 1
+      if (attemptedDevice.current?.id === deviceId) {
+        attemptedDevice.current = null
+        setConnectionError('')
+      }
       setDevices((current) => current.filter((device) => device.id !== deviceId))
       setDeviceMessage('Device removed.')
     } catch {
