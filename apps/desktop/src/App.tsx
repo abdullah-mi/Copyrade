@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react'
-import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
+import { DevelopmentConnection, startPresence, type ConnectionState } from '@copyrade/connection'
 import { BinaryTransferReceiver, handleIncomingTextTransfer } from '@copyrade/transfer'
 import { AppearanceSetting } from '../../../ui/AppearanceSetting'
 import { DeliveryTime } from '../../../ui/DeliveryTime'
@@ -172,7 +172,7 @@ function App() {
       if (request !== deviceStatusRequest.current) return
       if (result.enrolled) {
         showRegisteredDevice(result.device.name, result.warning)
-        if (includeDevices) setRegisteredPCs(result.devices)
+        if (includeDevices && result.devices) setRegisteredPCs(result.devices)
       } else if (result.error) {
         setEnrollmentState('error')
         setEnrollmentMessage(result.error)
@@ -255,10 +255,10 @@ function App() {
     function refreshOnReturn() {
       if (document.visibilityState === 'visible') refresh()
     }
-    document.addEventListener('visibilitychange', refreshOnReturn)
+    window.addEventListener('focus', refreshOnReturn)
     return () => {
       clearInterval(interval)
-      document.removeEventListener('visibilitychange', refreshOnReturn)
+      window.removeEventListener('focus', refreshOnReturn)
     }
   }, [enrollmentState, page, refreshDeviceStatus])
 
@@ -413,103 +413,66 @@ function App() {
   useEffect(() => {
     if (enrollmentState !== 'enrolled') return
 
-    let disposed = false
-    let socket: WebSocket | null = null
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-    let heartbeatTimer: ReturnType<typeof setInterval> | null = null
-    let retryDelay = 1_000
-
     const expiryTimer = setInterval(() => {
       const cutoff = Date.now() - 25_000
       setBrowsers((list) => list.some((item) => item.lastSeen < cutoff)
         ? list.filter((item) => item.lastSeen >= cutoff) : list)
     }, 5000)
 
-    const connectPresence = async () => {
-      setPresenceState('connecting')
-      const authorization = await window.copyrade.device.getPresenceTicket()
-      if (disposed) return
-      if (!authorization.ok) {
-        setPresenceState('offline')
-        reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 30_000)
-        return
-      }
-
-      socket = new WebSocket(authorization.presenceUrl, [
-        'copyrade-presence-v1',
-        authorization.ticket,
-      ])
-      socket.onopen = () => {
-        socket?.send('ping')
-        heartbeatTimer = setInterval(() => socket?.send('ping'), 10_000)
-      }
-      socket.onmessage = (event) => {
-        if (disposed || typeof event.data !== 'string' || event.data.length > 1024) return
-        try {
-          const message: unknown = JSON.parse(event.data)
-          if (!message || typeof message !== 'object' || !('type' in message)) return
-          if (message.type === 'ready') {
-            retryDelay = 1_000
-            setPresenceState('online')
-            presenceSocket.current = socket
-            setCanInvite('invitations' in message && message.invitations === true)
-          } else if (message.type === 'declined') {
-            setInvited(null)
-            setConnectionError('Connection request declined')
-          } else if (message.type === 'unavailable') {
-            setInvited(null)
-            setConnectionError('Open Copyrade on the other device and try again')
-          } else if (message.type === 'browser' && 'senderId' in message && typeof message.senderId === 'string'
-            && 'name' in message && typeof message.name === 'string' && 'computer' in message) {
-            const browser = {
-              id: message.senderId, name: message.name, computer: message.computer === true, lastSeen: Date.now(),
-            }
-            setBrowsers((list) => list.some((item) => item.id === browser.id)
-              ? list.map((item) => item.id === browser.id ? browser : item)
-              : [...list.slice(-15), browser])
-          } else if (message.type === 'connect') {
-            setInvited(null)
-            const name = 'senderName' in message && typeof message.senderName === 'string'
-              ? message.senderName.trim().slice(0, 64) : ''
-            const id = 'senderId' in message && typeof message.senderId === 'string' ? message.senderId : ''
-            setSender({ id, name: name || 'Web browser', computer: 'computer' in message && message.computer === true })
-            void handleConnect()
+    const stopPresence = startPresence({
+      async authorize() {
+        setPresenceState('connecting')
+        const authorization = await window.copyrade.device.getPresenceTicket()
+        if (!authorization.ok) throw new Error(authorization.error)
+        return { url: authorization.presenceUrl, ticket: authorization.ticket }
+      },
+      heartbeat: () => 'ping',
+      sendOnOpen: true,
+      onMessage(message, socket) {
+        if (message.type === 'ready') {
+          setPresenceState('online')
+          presenceSocket.current = socket
+          setCanInvite('invitations' in message && message.invitations === true)
+        } else if (message.type === 'declined') {
+          setInvited(null)
+          setConnectionError('Connection request declined')
+        } else if (message.type === 'unavailable') {
+          setInvited(null)
+          setConnectionError('Open Copyrade on the other device and try again')
+        } else if (message.type === 'browser' && 'senderId' in message && typeof message.senderId === 'string'
+          && 'name' in message && typeof message.name === 'string' && 'computer' in message) {
+          const browser = {
+            id: message.senderId, name: message.name, computer: message.computer === true, lastSeen: Date.now(),
           }
-        } catch {
-          socket?.close(1008, 'Invalid presence message')
+          setBrowsers((list) => list.some((item) => item.id === browser.id)
+            ? list.map((item) => item.id === browser.id ? browser : item)
+            : [...list.slice(-15), browser])
+        } else if (message.type === 'connect') {
+          setInvited(null)
+          const name = 'senderName' in message && typeof message.senderName === 'string'
+            ? message.senderName.trim().slice(0, 64) : ''
+          const id = 'senderId' in message && typeof message.senderId === 'string' ? message.senderId : ''
+          setSender({ id, name: name || 'Web browser', computer: 'computer' in message && message.computer === true })
+          void handleConnect()
         }
-      }
-      socket.onclose = (event) => {
-        if (disposed) return
-        if (heartbeatTimer) clearInterval(heartbeatTimer)
-        heartbeatTimer = null
-        socket = null
+      },
+      onDisconnect(code) {
         presenceSocket.current = null
         setCanInvite(false)
         setInvited(null)
         setBrowsers([])
         setPresenceState('offline')
-        if (event.code === DEVICE_REVOKED_CLOSE_CODE) {
+        if (code === DEVICE_REVOKED_CLOSE_CODE) {
           recoveryGenerationRef.current += 1
           connection.disconnect()
           void refreshDeviceStatus()
-          return
         }
-        reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 30_000)
-      }
-      socket.onerror = () => socket?.close()
-    }
-
-    void connectPresence()
+      },
+    })
     return () => {
-      disposed = true
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      if (heartbeatTimer) clearInterval(heartbeatTimer)
+      stopPresence()
       presenceSocket.current = null
       clearInterval(expiryTimer)
-      socket?.close(1000, 'Presence stopped')
     }
   }, [enrollmentState, handleConnect, recoveryGeneration, refreshDeviceStatus])
 

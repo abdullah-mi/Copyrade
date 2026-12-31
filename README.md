@@ -28,7 +28,7 @@ This is an unsigned alpha. Windows may show a publisher warning. [Release notes 
 | Feature | Availability |
 | --- | --- |
 | Send text, links, and JPEG or PNG images to the Windows clipboard | Available |
-| Save selected JPEG, PNG, HEIC, or HEIF files to Windows | In development |
+| Copy or save JPEG, PNG, HEIC, and HEIF files on Windows | Source build |
 | See registered PCs and whether they are online | Available |
 | Reconnect and receive confirmation after a clipboard write | Available |
 | Run the Windows receiver in the tray and launch it at sign-in | Available |
@@ -37,7 +37,9 @@ This is an unsigned alpha. Windows may show a publisher warning. [Release notes 
 | Sign in with email and password or pair without an account | Planned |
 | Use a local-only mode or an encrypted relay on restrictive networks | Planned |
 
-Image formats depend on what the phone's browser provides: iPhone Photos can supply a JPEG representation even when the original was PNG or HEIF. See [compatibility](docs/compatibility.md) for tested setups and known limitations, or [report a problem](https://github.com/abdullah-mi/Copyrade/issues/new).
+**Source build** features require the [latest desktop source](docs/getting-started.md#build-from-source). You can invite an open browser from the PC, rename devices, and choose a default save folder.
+
+Image formats depend on the browser. iPhone Photos can supply a JPEG representation even when the original was PNG or HEIF. See [compatibility](docs/compatibility.md) for tested setups and known limitations, or [report a problem](https://github.com/abdullah-mi/Copyrade/issues/new).
 
 ## Privacy and connections
 
@@ -52,9 +54,9 @@ Connections can fail on restrictive networks because TURN relay fallback has not
 | Accounts, approved devices, and text transfer | Complete | Google/GitHub sign-in, device presence, authenticated signaling, and text delivery |
 | [Image transfer](https://github.com/abdullah-mi/Copyrade/milestone/2) | In progress | JPEG/PNG delivery works; finish cancellation and wider testing |
 | [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | Available | Windows x64 installer on GitHub Releases. Broader testing and signing are planned. |
-| Faster sharing and connection | Planned | Automatic connection and an iPhone Shortcut |
+| Connection recovery | In progress | Keep devices visible after idle periods, sleep, and network changes |
 | More account and network options | Planned | Email/password, account-less pairing, local-only mode, and encrypted relay fallback |
-| Original photo files | In progress | Save the browser-selected file byte for byte, starting with JPEG, PNG, and HEIC/HEIF |
+| Original photo files | Source build | Copy or save the exact file supplied by the browser, up to 16 MiB |
 | Dedicated mobile app | Planned | Native sharing and broader access to original files |
 
 For implementation details, see the [protocol](docs/protocol.md), [architecture decisions](docs/decisions), and [developer setup](docs/getting-started.md).

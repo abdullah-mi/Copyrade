@@ -92,8 +92,22 @@ See [ADR 0004](decisions/0004-authenticated-signaling.md) and the
 ## Receiver presence
 
 An enrolled receiver maintains a separate account-scoped presence WebSocket.
-It reconnects with bounded exponential backoff and obtains a fresh signaling
-ticket when the user selects that online device.
+The desktop sends a ping every ten seconds. Cloudflare answers with a plain
+`pong` frame. The web app refreshes its device list on the same interval.
+Both clients allow 15 seconds for a ticket and initial connection. On each
+heartbeat they check for 25 seconds of silence and retry with a fresh ticket
+after 1, 2, 4, 8, 16, then 30 seconds. Revocation stops retries.
+Replacing the presence socket leaves an active WebRTC transfer running.
+A new transfer connection requires a separate signaling ticket.
+
+The Windows renderer keeps heartbeat timers active in the tray. The main
+process skips requests for the full device list while the window is hidden
+or minimized. Restoring focus refreshes the list on the Receive page.
+
+If a PC goes offline during a connection attempt, the next device list
+that shows it online clears the offline warning. With Auto connect enabled,
+the visible web app can try again when exactly one PC is online. Manual
+disconnect pauses automatic attempts, and unsent drafts block them.
 
 Browser observers receive only online device IDs and then refetch authorized
 device metadata from the API. Presence messages do not carry clipboard data,
@@ -153,14 +167,15 @@ presence, signaling, and peer state after suspend/resume or a network
 online/offline transition. An opt-in Windows login setting registers either the
 installed executable or, during development, Electron plus the current app
 path. Automatic starts use a dedicated argument and keep the window hidden in
-the notification area. Signing, update policy, and clean-machine installer tests remain planned. There
-is currently no public Windows build.
+the notification area. The unsigned Windows alpha is available on GitHub Releases.
+The source build can check for releases. Users install updates manually.
 
 ### Original files
 
 The source build can save selected JPEG, PNG, HEIC, and HEIF files up to
 16 MiB. Windows verifies the bytes, then places a file reference on the
-clipboard by default. Users can also choose Save As or automatic downloads.
+clipboard by default. Users can choose Save As or automatic saves. Electron stores the
+chosen folder in the local app profile. Downloads is the default.
 The saved file preserves the bytes the browser supplied. See
 [ADR 0006](decisions/0006-desktop-storage-and-distribution.md).
 
@@ -168,8 +183,16 @@ The saved file preserves the bytes the browser supplied. See
 
 No TURN relay is configured, so STUN-only connections can fail on restrictive
 networks. The first cross-network test did not capture the selected ICE route. A
-TURN fallback, direct-only option, and stronger LAN-only design each need
-separate privacy and reliability decisions.
+future encrypted TURN fallback could carry WebRTC traffic when direct
+connections fail. A local-only mode would need local discovery, pairing,
+and signaling so it can work without Cloudflare or public STUN servers.
+
+### Planned sign-in and pairing options
+
+Email and password would be another sign-in method for a Copyrade account.
+Account-less pairing would need its own device verification and revocation
+flow. Both approaches can reuse the transfer protocol after peers establish
+a trusted channel.
 
 ## Architecture decisions
 

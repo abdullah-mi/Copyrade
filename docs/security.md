@@ -104,7 +104,8 @@ and SHA-256 before delivery. For clipboard delivery, Windows needs a file
 path. Copyrade keeps one photo up to 16 MiB under the app's user data
 directory for up to an hour, replacing it on the next file copy. Cleanup
 runs on quit and again at startup in case the process stopped unexpectedly.
-Save As and automatic downloads create permanent copies. Copyrade never
+Save As and automatic saves create permanent copies. The desktop app stores
+the selected folder path locally in its user data directory. Copyrade never
 opens received files automatically. Optional text and image previews are
 off by default. With previews enabled, Copyrade keeps the latest text in
 memory for copying. The latest image or photo file stays in memory for

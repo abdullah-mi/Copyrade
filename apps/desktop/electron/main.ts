@@ -152,6 +152,8 @@ function createWindow(show = true): void {
     show,
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
+      // The receiver sends presence heartbeats from the renderer while hidden in the tray.
+      backgroundThrottling: false,
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -314,7 +316,8 @@ ipcMain.handle(DEVICE_STATUS_CHANNEL, (event, includeDevices: unknown) => {
   if (!isTrustedSender(event.senderFrame)) {
     return { enrolled: false, error: 'The device request was not trusted.' }
   }
-  return deviceEnrollment.status(includeDevices === true)
+  const visible = mainWindow?.isVisible() && !mainWindow.isMinimized()
+  return deviceEnrollment.status(includeDevices === true && Boolean(visible))
 })
 ipcMain.handle(DEVICE_ACCOUNT_CHANNEL, (event) => {
   if (!isTrustedSender(event.senderFrame)) return { ok: false, error: 'The account request was not trusted.' }

@@ -10,7 +10,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
+import { DevelopmentConnection, startPresence, type ConnectionState } from '@copyrade/connection'
 import {
   BinaryTransferSender,
   MAX_FILE_BYTES,
@@ -30,6 +30,7 @@ import { useTheme } from '../../../ui/useTheme'
 import { RemovalConfirmation } from './RemovalConfirmation'
 import './App.css'
 
+const DEVICE_OFFLINE_MESSAGE = 'That Windows device is offline.'
 const connection = new DevelopmentConnection()
 
 type ClipboardStatus = 'idle' | 'reading' | 'success' | 'error'
@@ -200,7 +201,7 @@ function App() {
   const clipboardImage = useRef<Blob | null>(null)
   const pendingImage = useRef<Blob | null>(null)
   const connectionRequest = useRef<AbortController | null>(null)
-  const attemptedConnectionThisVisit = useRef(false)
+  const attemptedDevice = useRef<{ id: string; offline: boolean } | null>(null)
   const autoConnectPaused = useRef(false)
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -252,11 +253,20 @@ function App() {
   }
 
   const refreshDevices = useCallback(async () => {
-    const epoch = deviceRefreshEpoch.current
+    const epoch = ++deviceRefreshEpoch.current
     const response = await fetch('/api/devices')
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
     if (epoch !== deviceRefreshEpoch.current) return
+    const attempted = attemptedDevice.current
+    if (attempted) {
+      const pc = body.devices.find((device) => device.id === attempted.id)
+      if (pc && !pc.online) attempted.offline = true
+      if (!pc || (attempted.offline && pc.online)) {
+        attemptedDevice.current = null
+        setConnectionError((error) => error === DEVICE_OFFLINE_MESSAGE ? '' : error)
+      }
+    }
     setDevices(body.devices)
     setDeviceMessage('')
   }, [])
@@ -438,82 +448,35 @@ function App() {
 
   useEffect(() => {
     if (!session) return
-    let disposed = false
-    let socket: WebSocket | null = null
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-    let refreshTimer: ReturnType<typeof setInterval> | null = null
-    let retryDelay = 1_000
-
-    const connectPresence = async () => {
-      try {
-        const response = await fetch('/api/presence-ticket', { method: 'POST' })
+    let sharePresence = false
+    return startPresence({
+      async authorize(signal) {
+        sharePresence = false
+        const response = await fetch('/api/presence-ticket', { method: 'POST', signal })
         const authorization = (await response.json()) as { ticket?: string }
         if (!response.ok || !authorization.ticket) throw new Error('Presence unavailable')
-        if (disposed) return
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        socket = new WebSocket(`${protocol}//${location.host}/api/presence`, [
-          'copyrade-presence-v1',
-          authorization.ticket,
-        ])
-        let sharePresence = false
-        function refresh() {
-          if (socket?.readyState === WebSocket.OPEN) socket.send(sharePresence && senderId ? describeBrowser() : 'refresh')
-        }
-        socket.onopen = () => {
-          refreshTimer = setInterval(refresh, 10_000)
-        }
-        socket.onmessage = (event) => {
-          if (typeof event.data !== 'string' || event.data.length > 4096) return
-          try {
-            const message: unknown = JSON.parse(event.data)
-            if (message && typeof message === 'object' && 'type' in message && message.type === 'invite' &&
-                'deviceId' in message && typeof message.deviceId === 'string' &&
-                'expiresAt' in message && typeof message.expiresAt === 'number') {
-              receiveInvitation(message.deviceId, message.expiresAt, () => {
-                if (socket?.readyState === WebSocket.OPEN) socket.send('decline:' + message.deviceId)
-              })
-              return
-            }
-            if (
-              message &&
-              typeof message === 'object' &&
-              'type' in message &&
-              message.type === 'presence'
-            ) {
-              retryDelay = 1_000
-              if ('browserPresence' in message && message.browserPresence === true && !sharePresence) {
-                sharePresence = true
-                refresh()
-              }
-              void refreshDevices()
-            }
-          } catch {
-            socket?.close(1008, 'Invalid presence message')
+        return { url: protocol + '//' + location.host + '/api/presence', ticket: authorization.ticket }
+      },
+      heartbeat: () => sharePresence && senderId ? describeBrowser() : 'refresh',
+      onMessage(message, socket) {
+        const { deviceId, expiresAt } = message
+        if (message.type === 'invite' && typeof deviceId === 'string' && typeof expiresAt === 'number') {
+          receiveInvitation(deviceId, expiresAt, () => {
+            if (socket.readyState === WebSocket.OPEN) socket.send('decline:' + deviceId)
+          })
+        } else if (message.type === 'presence') {
+          if (message.browserPresence === true && !sharePresence) {
+            sharePresence = true
+            if (senderId && socket.readyState === WebSocket.OPEN) socket.send(describeBrowser())
           }
+          void refreshDevices().catch(() => undefined)
         }
-        socket.onclose = () => {
-          if (disposed) return
-          if (refreshTimer) clearInterval(refreshTimer)
-          refreshTimer = null
-          socket = null
-          reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-          retryDelay = Math.min(retryDelay * 2, 30_000)
-        }
-        socket.onerror = () => socket?.close()
-      } catch {
-        if (disposed) return
-        reconnectTimer = setTimeout(() => void connectPresence(), retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 30_000)
-      }
-    }
-
-    void connectPresence()
-    return () => {
-      disposed = true
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      if (refreshTimer) clearInterval(refreshTimer)
-      socket?.close(1000, 'Presence stopped')
-    }
+      },
+      onDisconnect() {
+        void refreshDevices().catch(() => undefined)
+      },
+    })
   }, [session, refreshDevices, senderId])
 
   useEffect(() => {
@@ -651,7 +614,7 @@ function App() {
     const request = new AbortController()
     connectionRequest.current = request
     autoConnectPaused.current = false
-    attemptedConnectionThisVisit.current = true
+    attemptedDevice.current = { id: deviceId, offline: false }
     setIsRequestingConnection(true)
     setConnectionError('')
     setActiveDeviceId(deviceId)
@@ -667,12 +630,17 @@ function App() {
         error?: string
       }
       if (request.signal.aborted) return
+      if (authorization.error === 'DEVICE_OFFLINE') {
+        deviceRefreshEpoch.current += 1
+        attemptedDevice.current = { id: deviceId, offline: true }
+        setDevices((current) => current.map((device) =>
+          device.id === deviceId ? { ...device, online: false } : device))
+        throw new Error(DEVICE_OFFLINE_MESSAGE)
+      }
       if (!ticketResponse.ok || !authorization.ticket) {
         throw new Error(
           authorization.error === 'DEVICE_NOT_FOUND'
             ? 'That Windows device is no longer registered.'
-            : authorization.error === 'DEVICE_OFFLINE'
-              ? 'That Windows device is offline.'
             : 'Signaling authorization could not be created.',
         )
       }
@@ -699,7 +667,7 @@ function App() {
 
     function refreshOnReturn() {
       if (document.visibilityState !== 'visible') return
-      attemptedConnectionThisVisit.current = false
+      if (!attemptedDevice.current?.offline) attemptedDevice.current = null
       void refreshDevices().catch(() => undefined)
     }
 
@@ -716,7 +684,7 @@ function App() {
     if (online.length !== 1) return
     const deviceId = online[0].id
     const timer = setTimeout(() => {
-      if (document.visibilityState !== 'visible' || attemptedConnectionThisVisit.current ||
+      if (document.visibilityState !== 'visible' || attemptedDevice.current ||
           autoConnectPaused.current || transferInFlight.current || pendingImage.current ||
           (clipboardText && clipboardText !== lastSentText.current)) return
       void handleConnect(deviceId)
@@ -728,7 +696,7 @@ function App() {
   function handleAutoConnectChange(enabled: boolean) {
     if (enabled) {
       autoConnectPaused.current = false
-      attemptedConnectionThisVisit.current = false
+      if (!attemptedDevice.current?.offline) attemptedDevice.current = null
     }
     setAutoConnect(enabled)
     try {
@@ -1090,6 +1058,11 @@ function App() {
       if (!response.ok) throw new Error('Revocation failed')
       if (activeDeviceId === deviceId) {
         disconnectFromDevice()
+      }
+      deviceRefreshEpoch.current += 1
+      if (attemptedDevice.current?.id === deviceId) {
+        attemptedDevice.current = null
+        setConnectionError('')
       }
       setDevices((current) => current.filter((device) => device.id !== deviceId))
       setDeviceMessage('Device removed.')
