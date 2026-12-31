@@ -40,6 +40,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+export function browserPresence(message: unknown) {
+  if (typeof message !== 'string' || message.length > 512) return null
+  try {
+    const value: unknown = JSON.parse(message)
+    if (!isRecord(value) || value.type !== 'refresh' ||
+        typeof value.senderId !== 'string' || !/^[a-f0-9-]{36}$/.test(value.senderId) ||
+        typeof value.name !== 'string' || typeof value.computer !== 'boolean') return null
+    return {
+      type: 'browser',
+      senderId: value.senderId,
+      name: value.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 64) || 'Web browser',
+      computer: value.computer,
+    }
+  } catch {
+    return null
+  }
+}
+
 export function isValidSignal(value: unknown): boolean {
   if (
     !isRecord(value) ||
@@ -211,7 +229,10 @@ export class AccountCoordinator {
       if (!deviceId) return new Response(null, { status: 400 })
       const presence = this.presenceFor(deviceId)
       if (!presence) return new Response(null, { status: 409 })
-      this.safelySend(presence, JSON.stringify({ type: 'connect' }))
+      const sender = request.body ? await request.json<{ senderName: string; computer: boolean; senderId?: string }>() : null
+      this.safelySend(presence, JSON.stringify({
+        type: 'connect', senderId: sender?.senderId, senderName: sender?.senderName, computer: sender?.computer,
+      }))
       return new Response(null, { status: 202 })
     }
 
@@ -251,7 +272,7 @@ export class AccountCoordinator {
         const [client, server] = Object.values(pair)
         server.serializeAttachment({ kind: 'observer' } satisfies ObserverAttachment)
         this.state.acceptWebSocket(server)
-        this.safelySend(server, JSON.stringify({ type: 'presence', deviceIds: this.onlineDeviceIds() }))
+        this.safelySend(server, JSON.stringify({ type: 'presence', browserPresence: true, deviceIds: this.onlineDeviceIds() }))
         return new Response(null, {
           status: 101,
           webSocket: client,
@@ -314,7 +335,14 @@ export class AccountCoordinator {
       return
     }
     if (own?.kind === 'observer') {
-      if (message === 'refresh') {
+      const browser = browserPresence(message)
+      if (browser) {
+        const update = JSON.stringify(browser)
+        for (const desktop of this.sockets()) {
+          if (attachment(desktop)?.kind === 'presence') this.safelySend(desktop, update)
+        }
+      }
+      if (message === 'refresh' || browser) {
         this.safelySend(
           socket,
           JSON.stringify({ type: 'presence', deviceIds: this.onlineDeviceIds() }),

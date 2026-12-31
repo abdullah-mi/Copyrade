@@ -42,7 +42,7 @@ jobs:
           import { listPackage } from '@electron/asar'
           const entries = listPackage('out/Copyrade-win32-x64/resources/app.asar')
             .map(entry => entry.replaceAll('\\', '/'))
-          const allowed = /^\/(?:package\.json|assets(?:\/copyrade(?:-tray\.png|\.ico))?|dist(?:\/index\.html|\/assets(?:\/index-[\w-]+\.(?:css|js))?)?|dist-electron(?:\/[\w-]+\.js)?)$/
+          const allowed = /^\/(?:package\.json|assets(?:\/copyrade(?:-tray\.png|\.ico))?|dist(?:\/index\.html|\/assets(?:\/(?:index-[\w-]+\.(?:css|js)|Copyrade Logo-[\w-]+\.svg))?)?|dist-electron(?:\/[\w-]+\.js)?)$/
           const unexpected = entries.filter(entry => !allowed.test(entry))
           if (unexpected.length) throw new Error(`Unexpected packaged files: ${unexpected.join(', ')}`)
           for (const required of ['/package.json', '/dist/index.html', '/dist-electron/main.js', '/dist-electron/preload.js']) {

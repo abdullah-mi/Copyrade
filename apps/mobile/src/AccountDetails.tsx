@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { authClient } from './auth-client'
-import { InterfaceIcon } from './InterfaceIcon'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 import { RemovalConfirmation } from './RemovalConfirmation'
 
 type SignInMethod = { id: string; providerId: string }
@@ -71,6 +71,16 @@ export function AccountDetails({ name, email }: { name: string; email: string })
     const request = new AbortController()
     void authClient.listAccounts({ fetchOptions: { signal: request.signal } }).then(({ data, error }) => {
       if (request.signal.aborted) return
+      const url = new URL(location.href)
+      const unlink = url.searchParams.get('unlink')
+      if (!error && data && data.length > 1 && (unlink === 'google' || unlink === 'github')) {
+        const matches = data.filter((account) => account.providerId === unlink)
+        if (matches.length === 1) setConfirmation({ id: matches[0].id, providerId: unlink })
+      }
+      if (unlink) {
+        url.searchParams.delete('unlink')
+        history.replaceState(history.state, '', url)
+      }
       setMethods(error || !data ? 'unavailable'
         : data.map(({ id, providerId }) => ({ id, providerId })))
     }).catch(() => {
@@ -110,7 +120,7 @@ export function AccountDetails({ name, email }: { name: string; email: string })
       {confirmation ? (
         <RemovalConfirmation
           title={`Remove ${providerNames.get(confirmation.providerId) ?? confirmation.providerId}?`}
-          explanation="You’ll need to link this provider again with the same verified email before you can use it to sign in"
+          explanation={`Remove this method from ${email}? You’ll need to link it again before using it to sign in`}
           removing={removing}
           onCancel={() => { setConfirmation(null); setMessage('') }}
           onRemove={() => void removeMethod()}

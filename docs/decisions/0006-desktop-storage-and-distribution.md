@@ -53,8 +53,8 @@ lifetimes:
 | Persistent state | Electron `userData` | DPAPI-protected device credential and later preferences | Until sign-out, reset, or uninstall cleanup chosen by the user |
 | Browser/session data | Electron `sessionData`, separated from durable state when packaging is hardened | Chromium cache and session internals | Browser-managed and safe to clear |
 | Logs | Electron logs directory | Bounded diagnostic metadata only | Rotated and removable; never clipboard payloads, credentials, SDP, or ICE candidates |
-| Clipboard image working data | Memory only | One bounded PNG or JPEG transfer | Released after native clipboard acknowledgement, cancellation, timeout, or disconnect |
-| File-transfer staging | App-specific child of Electron `temp` | Incomplete and clipboard-referenced files | Bounded by age and quota; cleaned on failure and by startup sweep |
+| Clipboard image working data | Memory only | One bounded PNG or JPEG transfer | Latest successful image retained for Save as until another transfer, sign-out or quit |
+| File-transfer staging | `userData/clipboard-files` | Clipboard-referenced photo files | Bounded by age and quota; cleaned on failure and by startup sweep |
 | User-saved files | Explicit user destination | Completed original-file transfers | User-owned; Copyrade does not delete them automatically |
 
 The existing root-level `device-credential.enc` remains valid for now. Any
@@ -77,19 +77,11 @@ original filename or file encoding.
 
 ### Original-file delivery
 
-The first file transfer supports one photo up to 16 MiB. The receiver holds
-it in memory and checks its byte count and SHA-256 before offering Save As.
-The Electron main process validates the suggested filename and writes to a
-staging directory beside the selected destination before renaming
-the completed file. If Copyrade is killed mid-write, a `.copyrade-*` directory
-may remain in that destination folder.
-
-Larger transfers and PDF support will need separate limits and cleanup.
-If Copyrade later places files on the Windows clipboard, it will use a
-`text/uri-list` file representation. Because that clipboard entry references a
-path rather than owning the file bytes, Copyrade must retain the staged file
-for a documented time-to-live and clean it by age/quota on startup. It must not
-auto-open received files.
+The receiver verifies one photo up to 16 MiB before delivery. For native
+file paste, Electron writes a `text/uri-list` reference to an app-owned file
+under `userData/clipboard-files`. A successful replacement retires the old
+file. Expiry is one hour. Cleanup runs on quit and at startup. Save As and
+automatic downloads keep the original bytes in user-owned files.
 
 ## Consequences
 

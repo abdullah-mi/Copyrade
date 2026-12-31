@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react'
 
 const paths = {
+  picture: <><rect x="3" y="4" width="18" height="16" rx="1.5" /><circle cx="9" cy="9" r="1.5" /><path d="m4 17 5-4 3 2 4-5 5 6" /></>,
+  text: <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6" />,
+  copy: <><rect x="8" y="8" width="12" height="13" rx="1" /><path d="M5 16H3V3h12v2" /></>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  receive: <path d="M12 3v11m-4-4 4 4 4-4M5 15v5h14v-5" />,
+  external: <path d="M14 4h6v6m0-6-9 9m-1-8H4v15h15v-6" />,
+  chevron: <path d="m6 9 6 6 6-6" />,
   settings: <path fill="currentColor" fillRule="evenodd" stroke="none"
     d="M10 2h4l.6 2.7 1.4.8 2.6-.8 2 3.5-2 1.9v1.8l2 1.9-2 3.5-2.6-.8-1.4.8L14 20h-4l-.6-2.7-1.4-.8-2.6.8-2-3.5 2-1.9v-1.8l-2-1.9 2-3.5 2.6.8 1.4-.8L10 2Zm2 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" transform="translate(0 1)" />,
   account: <g fill="currentColor" stroke="none">
@@ -10,6 +17,10 @@ const paths = {
   computer: <>
     <rect x="3" y="4" width="18" height="12" rx="1" />
     <path d="M12 16v4m-4 0h8" />
+  </>,
+  phone: <>
+    <rect x="6" y="2" width="12" height="20" rx="2" />
+    <path d="M10 5h4m-3 14h2" />
   </>,
   folder: <path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />,
   clipboard: <g strokeWidth="1.4" strokeLinejoin="miter">

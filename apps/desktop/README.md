@@ -25,12 +25,43 @@ browser approval flow; the issued device credential is encrypted with Electron
 If you close the browser before approving, choose **Cancel registration** in
 the desktop app and start again. The unused browser code expires automatically.
 
+Use the menu in the upper left to expand the sidebar. **Receive** shows this
+PC's status and lets you rename it. The name also appears on the web app.
+**Devices** lists other registered PCs and shows the browser while it's
+connecting or connected. Set **Device name** in the web app's settings to
+identify that browser on the next connection. Otherwise, the receiver uses
+the platform reported by the browser.
+
+**Account** shows your profile and linked sign-in methods. Signing out of this
+PC removes its registration and stops the receiver. Use **Manage account** for
+browser-based account settings. **Settings** has System, Light, Dark, and OLED
+appearance, Windows startup, version information, and release and security links.
+
 For a local Worker override:
 
 ```powershell
 $env:COPYRADE_CONTROL_URL = "http://127.0.0.1:8788"
 npm start --workspace @copyrade/desktop
 ```
+
+An open, signed-in web app appears as **Online** within one refresh
+(about ten seconds). Connect from the phone to send. Disconnecting stops
+transfers while leaving the browser visible until it stops refreshing.
+
+Uploaded photo files go to the Windows clipboard by default. Paste in
+File Explorer within an hour, before quitting or receiving another file.
+**Save as** keeps a permanent copy. In Settings, choose to ask for a
+destination or save to Downloads automatically. Text and image previews
+are optional and off by default. With previews enabled, the copy button
+copies the full text even if the preview is shortened. The download button
+opens the Windows save dialog for the latest photo or clipboard image.
+
+Under **Settings → Account and sign in methods**, unlinking requires
+confirmation in the browser. Signing out removes this PC from the account.
+
+**Check for updates** looks for a stable GitHub release with a Windows
+installer. Automatic checks run at startup and daily if enabled. Use
+**View releases** to download and run the installer manually.
 
 ## Privileged boundary
 
@@ -40,7 +71,7 @@ npm start --workspace @copyrade/desktop
 - The main process checks the requesting frame and validates text type and size
   before writing to the clipboard.
 - The receiver acknowledges a transfer only after the native write completes.
-- Clipboard content is not logged or persisted by Copyrade.
+- Clipboard text and image previews stay in memory. File paste uses temporary local storage.
 - Closing the window keeps the receiver online in the Windows notification
   area. Click the tray icon to restore it or use **Quit Copyrade** to stop it.
 

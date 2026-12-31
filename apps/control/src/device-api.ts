@@ -17,6 +17,24 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
 }
 
+export async function githubUsername(id: string | undefined, request = fetch) {
+  if (!id || !/^\d{1,16}$/.test(id)) return
+  try {
+    const result = await request('https://api.github.com/user/' + id, {
+      headers: { 'User-Agent': 'Copyrade', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(2500),
+      redirect: 'error',
+    })
+    if (!result.ok) return
+    const profile = await result.json() as { id: number; login: string }
+    if (String(profile.id) === id && typeof profile.login === 'string' && /^[\w-]{1,64}$/.test(profile.login)) {
+      return profile.login
+    }
+  } catch {
+    return undefined
+  }
+}
+
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   const contentType = request.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().startsWith('application/json')) return null
@@ -47,6 +65,86 @@ function errorResponse(error: string, status: number): Response {
   return jsonResponse({ error }, status)
 }
 
+async function listDevices(env: DeviceApiEnvironment, service: DeviceEnrollmentService, userId: string) {
+  const devices = await service.list(userId)
+  let onlineDeviceIds = new Set<string>()
+  try {
+    const response = await env.ACCOUNT_COORDINATOR.getByName(userId)
+      .fetch(new Request('https://account-coordinator/online-devices'))
+    if (response.ok) {
+      const { deviceIds } = await response.json<{ deviceIds: string[] }>()
+      onlineDeviceIds = new Set(deviceIds)
+    }
+  } catch {
+    // Device registration remains available when presence is unavailable.
+  }
+  return devices.map((device) => ({ ...device, online: onlineDeviceIds.has(device.id) }))
+}
+
+async function closeRevokedDevice(env: DeviceApiEnvironment, userId: string, deviceId: string) {
+  try {
+    await env.ACCOUNT_COORDINATOR.getByName(userId).fetch(new Request('https://account-coordinator/revoke', {
+      method: 'POST',
+      headers: { 'x-copyrade-device-id': deviceId },
+    }))
+  } catch {
+    // Database revocation remains authoritative if the sockets cannot be closed.
+  }
+}
+
+async function routeDeviceSession(
+  request: Request,
+  url: URL,
+  env: DeviceApiEnvironment,
+  service: DeviceEnrollmentService,
+): Promise<Response> {
+  const authorization = request.headers.get('authorization') ?? ''
+  const token = authorization.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : null
+  const device = await service.authenticateDevice(token)
+  if (!device) return errorResponse('INVALID_DEVICE_CREDENTIAL', 401)
+  const { id, name, platform, createdAt, userId } = device
+
+  if (url.pathname === '/api/device-session/account') {
+    if (request.method !== 'GET') return errorResponse('METHOD_NOT_ALLOWED', 405)
+    const [profile, accounts] = await Promise.all([
+      env.DB.prepare('SELECT name, email FROM "user" WHERE id = ?')
+        .bind(userId).first<{ name: string; email: string }>(),
+      env.DB.prepare('SELECT providerId, accountId FROM "account" WHERE userId = ? ORDER BY providerId')
+        .bind(userId).all<{ providerId: string; accountId: string }>(),
+    ])
+    if (!profile) return errorResponse('NOT_FOUND', 404)
+    return jsonResponse({
+      name: profile.name,
+      email: profile.email,
+      providers: [...new Set(accounts.results.map(({ providerId }) => providerId))],
+      githubLogin: await githubUsername(accounts.results.find((row) => row.providerId === 'github')?.accountId),
+    })
+  }
+
+  if (request.method === 'GET') {
+    const registration = { device: { id, name, platform, createdAt } }
+    if (url.searchParams.get('include') !== 'devices') return jsonResponse(registration)
+    const devices = await listDevices(env, service, userId)
+    return jsonResponse({ ...registration, devices: devices.filter((entry) => entry.id !== id) })
+  }
+
+  if (request.method === 'PATCH') {
+    const body = await readJson(request)
+    if (!body) return errorResponse('INVALID_REQUEST', 400)
+    const result = await service.rename(userId, id, body.name)
+    if (!result.ok) return errorResponse(result.error, result.error === 'NOT_FOUND' ? 404 : 400)
+    return jsonResponse({ name: result.name })
+  }
+
+  if (request.method === 'DELETE') {
+    await service.revoke(userId, id)
+    await closeRevokedDevice(env, userId, id)
+    return new Response(null, { status: 204 })
+  }
+
+  return errorResponse('METHOD_NOT_ALLOWED', 405)
+}
+
 export async function routeDeviceApiRequest(
   request: Request,
   env: DeviceApiEnvironment,
@@ -55,7 +153,8 @@ export async function routeDeviceApiRequest(
   if (
     !url.pathname.startsWith('/api/device-enrollments') &&
     !url.pathname.startsWith('/api/devices') &&
-    url.pathname !== '/api/device-session'
+    url.pathname !== '/api/device-session' &&
+    url.pathname !== '/api/device-session/account'
   ) {
     return null
   }
@@ -97,21 +196,8 @@ export async function routeDeviceApiRequest(
     return jsonResponse(result)
   }
 
-  if (url.pathname === '/api/device-session' && request.method === 'GET') {
-    const authorization = request.headers.get('authorization') ?? ''
-    const token = authorization.startsWith('Bearer ')
-      ? authorization.slice('Bearer '.length)
-      : null
-    const device = await service.authenticateDevice(token)
-    if (!device) return errorResponse('INVALID_DEVICE_CREDENTIAL', 401)
-    return jsonResponse({
-      device: {
-        id: device.id,
-        name: device.name,
-        platform: device.platform,
-        createdAt: device.createdAt,
-      },
-    })
+  if (url.pathname === '/api/device-session' || url.pathname === '/api/device-session/account') {
+    return routeDeviceSession(request, url, env, service)
   }
 
   const userId = await getUserId(request, env)
@@ -139,25 +225,7 @@ export async function routeDeviceApiRequest(
   }
 
   if (url.pathname === '/api/devices' && request.method === 'GET') {
-    const devices = await service.list(userId)
-    let onlineDeviceIds = new Set<string>()
-    try {
-      const response = await env.ACCOUNT_COORDINATOR
-        .getByName(userId)
-        .fetch(new Request('https://account-coordinator/online-devices'))
-      if (response.ok) {
-        const body = await response.json<{ deviceIds: string[] }>()
-        onlineDeviceIds = new Set(body.deviceIds)
-      }
-    } catch {
-      // Presence is advisory. Registered devices remain available when it is unavailable.
-    }
-    return jsonResponse({
-      devices: devices.map((device) => ({
-        ...device,
-        online: onlineDeviceIds.has(device.id),
-      })),
-    })
+    return jsonResponse({ devices: await listDevices(env, service, userId) })
   }
 
   const deviceMatch = url.pathname.match(/^\/api\/devices\/([0-9a-f-]{36})$/i)
@@ -174,17 +242,7 @@ export async function routeDeviceApiRequest(
     if (!hasTrustedOrigin(request, origin)) return errorResponse('INVALID_ORIGIN', 403)
     const revoked = await service.revoke(userId, deviceMatch[1])
     if (!revoked) return errorResponse('NOT_FOUND', 404)
-    try {
-      const coordinator = env.ACCOUNT_COORDINATOR.getByName(userId)
-      await coordinator.fetch(
-        new Request('https://account-coordinator/revoke', {
-          method: 'POST',
-          headers: { 'x-copyrade-device-id': deviceMatch[1] },
-        }),
-      )
-    } catch {
-      // The D1 revocation remains authoritative; desktop validation is the fallback.
-    }
+    await closeRevokedDevice(env, userId, deviceMatch[1])
     return new Response(null, { status: 204 })
   }
 

@@ -280,17 +280,6 @@ button:disabled {
   pointer-events: auto;
 }
 
-.transfer-wordmark {
-  width: min(100%, 10rem);
-  aspect-ratio: 977.67 / 245;
-  justify-self: center;
-  background: currentColor;
-  mask: url('../../../artwork/Copyrade Logo.svg') center top / 100% auto no-repeat;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
 .sign-in-shell {
   min-height: 100svh;
   display: grid;
@@ -576,6 +565,12 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+.sender-setting {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 .rename-device-form label {
   font-size: 0.875rem;
   font-weight: 600;
@@ -622,66 +617,6 @@ button:disabled {
   to { opacity: 1; }
 }
 
-.theme-setting {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.theme-setting legend {
-  margin-bottom: 0.65rem;
-  padding: 0;
-  font-weight: 600;
-}
-
-.theme-options {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 0.25rem;
-  border-radius: 0.4rem;
-  background: var(--secondary-hover);
-}
-
-.theme-options::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset-block: 0.25rem;
-  inset-inline-start: 0.25rem;
-  width: calc((100% - 0.5rem) / 3);
-  border-radius: 0.25rem;
-  background: var(--theme-selection);
-}
-
-.theme-options[data-selection='light']::before {
-  transform: translateX(100%);
-}
-
-.theme-options[data-selection='dark']::before {
-  transform: translateX(200%);
-}
-
-.theme-options label {
-  cursor: pointer;
-}
-
-.theme-options label span {
-  display: grid;
-  min-height: 2.5rem;
-  place-items: center;
-  color: var(--muted);
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.theme-options input:checked + span {
-  color: var(--theme-selection-ink);
-}
-
 .auto-connect-setting {
   display: flex;
   align-items: center;
@@ -707,63 +642,6 @@ button:disabled {
   padding-top: 0.45rem;
   font-weight: 600;
   cursor: pointer;
-}
-
-.checkbox-control {
-  position: relative;
-  display: grid;
-  place-content: center;
-  flex-shrink: 0;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-inline-start: auto;
-  border: 1px solid var(--muted);
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.checkbox-control input {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.checkbox-control:has(input:checked) {
-  color: #fff;
-  border-color: var(--checkbox-selected);
-  background: var(--checkbox-selected);
-}
-
-.checkbox-ripple {
-  position: absolute;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  background: var(--heading);
-  pointer-events: none;
-  opacity: 0;
-}
-
-.checkbox-control::after {
-  position: relative;
-  content: '';
-  width: 0.7rem;
-  height: 0.39rem;
-  border-left: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  opacity: 0;
-  transform: translateY(-1px) rotate(-45deg);
-}
-
-.checkbox-control:has(input:checked)::after {
-  opacity: 1;
 }
 
 .setting-help, .disconnect-control {
@@ -836,22 +714,6 @@ button:disabled {
   .setting-help:hover .setting-tooltip,
   .disconnect-control:has(button:not(:disabled)):hover .setting-tooltip {
     display: block;
-  }
-}
-
-.theme-options input:focus-visible + span,
-.checkbox-control:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .theme-options::before {
-    transition: transform 380ms cubic-bezier(0.25, 0.8, 0.25, 1);
-  }
-
-  .checkbox-control {
-    transition: background-color 140ms ease-out, border-color 140ms ease-out;
   }
 }
 
@@ -1189,13 +1051,4 @@ button:disabled {
 .transfer-feedback:empty {
   margin: 0;
   min-height: 0;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }

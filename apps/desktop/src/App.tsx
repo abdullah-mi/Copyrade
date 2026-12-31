@@ -1,31 +1,102 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react'
 import { DevelopmentConnection, type ConnectionState } from '@copyrade/connection'
 import { BinaryTransferReceiver, handleIncomingTextTransfer } from '@copyrade/transfer'
+import { AppearanceSetting } from '../../../ui/AppearanceSetting'
+import { DeliveryTime } from '../../../ui/DeliveryTime'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
+import { useTheme, type Theme } from '../../../ui/useTheme'
+import { Checkbox } from '../../../ui/Checkbox'
+import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
+import { useUpdates } from './useUpdates'
+import { DesktopAccount } from './DesktopAccount'
+import type { RegisteredPC } from './electron-api'
+import { version } from '../package.json'
 import './App.css'
 
 const connection = new DevelopmentConnection()
 const DEVICE_REVOKED_CLOSE_CODE = 4003
 
+const pages = [
+  { id: 'receive', label: 'Receive', icon: 'receive' },
+  { id: 'account', label: 'Account', icon: 'account' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
+] as const
+
+type Page = (typeof pages)[number]['id']
+type DesktopLink = Parameters<Window['copyrade']['system']['openLink']>[0]
+
+function updateWindowAppearance(appearance: Exclude<Theme, 'system'>) {
+  void window.copyrade.system.setWindowAppearance(appearance === 'oled' ? 'dark' : appearance).catch(() => undefined)
+}
+
+function animateNavigationPress(event: PointerEvent<HTMLButtonElement>) {
+  if (event.button !== 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const button = event.currentTarget
+  const highlight = button.querySelector<HTMLElement>('.navigation-press')
+  if (!highlight) return
+
+  const bounds = button.getBoundingClientRect()
+  highlight.style.left = (event.clientX - bounds.left) + 'px'
+  highlight.style.top = (event.clientY - bounds.top) + 'px'
+  highlight.getAnimations().forEach((animation) => animation.cancel())
+  highlight.animate([
+    { transform: 'translate(-50%, -50%) scale(0.25)', opacity: 0.24 },
+    { transform: 'translate(-50%, -50%) scale(2.5)', opacity: 0 },
+  ], { duration: 260, easing: 'ease-out' })
+}
+
 type WriteStatus = 'idle' | 'writing' | 'success' | 'error'
 type EnrollmentState = 'loading' | 'unenrolled' | 'starting' | 'waiting' | 'cancelling' | 'enrolled' | 'error'
+type BrowserDevice = { id: string; name: string; computer: boolean; lastSeen: number }
 type PresenceState = 'offline' | 'connecting' | 'online'
-type PendingPhoto = {
-  filename: string
-  save(): void
-  discard(): void
+type FileMode = 'clipboard' | 'ask' | 'download'
+type Receipt = {
+  at: number
+  kind: 'text' | 'image' | 'file'
+  text?: string
+  file?: { filename: string; bytes: Uint8Array }
+}
+
+function ImagePreview({ file }: { file: NonNullable<Receipt['file']> }) {
+  const [failed, setFailed] = useState(false)
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const type = /\.png$/i.test(file.filename) ? 'image/png' : /\.jpe?g$/i.test(file.filename) ? 'image/jpeg' : 'image/heic'
+    const url = URL.createObjectURL(new Blob([Uint8Array.from(file.bytes)], { type }))
+    if (ref.current) ref.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  if (failed) return <span>Preview unavailable for this format</span>
+  return <img onError={() => setFailed(true)} className="received-image" ref={ref} alt="Received image" />
 }
 
 function App() {
+  const { theme, changeTheme } = useTheme(updateWindowAppearance, true)
+  const updates = useUpdates()
+  const [page, setPage] = useState<Page>('receive')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [linkError, setLinkError] = useState('')
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
+  const [browsers, setBrowsers] = useState<BrowserDevice[]>([])
+  const [sender, setSender] = useState({ id: '', name: 'Web browser', computer: false })
   const [connectionError, setConnectionError] = useState('')
-  const [text, setText] = useState('')
-  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [fileMode, setFileMode] = useState<FileMode>(() => {
+    const mode = localStorage.getItem('copyrade:file-mode')
+    return mode === 'download' || mode === 'ask' ? mode : 'clipboard'
+  })
+  const [preview, setPreview] = useState(() => localStorage.getItem('copyrade:preview') === 'true')
+  const [savingCopy, setSavingCopy] = useState(false)
   const [status, setStatus] = useState<WriteStatus>('idle')
-  const [statusMessage, setStatusMessage] = useState(
-    'Enter text to test the Windows clipboard.',
-  )
+  const [statusMessage, setStatusMessage] = useState('')
   const [enrollmentState, setEnrollmentState] = useState<EnrollmentState>('loading')
-  const [enrollmentMessage, setEnrollmentMessage] = useState('Checking device registration...')
+  const [enrollmentMessage, setEnrollmentMessage] = useState('Checking registration…')
+  const [deviceName, setDeviceName] = useState('')
+  const [registeredPCs, setRegisteredPCs] = useState<RegisteredPC[] | undefined>()
+  const [refreshingDevices, setRefreshingDevices] = useState(false)
+  const [nameDraft, setNameDraft] = useState<string | null>(null)
+  const [renameError, setRenameError] = useState('')
+  const [renaming, setRenaming] = useState(false)
   const [presenceState, setPresenceState] = useState<PresenceState>('offline')
   const [recoveryGeneration, setRecoveryGeneration] = useState(0)
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null)
@@ -35,30 +106,54 @@ function App() {
   const enrollmentTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const enrollmentAttempt = useRef(0)
 
+  function navigate(page: Page) {
+    setLinkError('')
+    setNameDraft(null)
+    setPage(page)
+    if (page === 'receive' && enrollmentState === 'enrolled') void refreshDeviceStatus(true)
+  }
+
+  async function openLink(link: DesktopLink) {
+    setLinkError('')
+    if (!(await window.copyrade.system.openLink(link).catch(() => false))) {
+      setLinkError('Could not open your browser')
+    }
+  }
+
+  const showRegisteredDevice = useCallback((name: string, warning = '') => {
+    setDeviceName((current) => warning && current ? current : name)
+    setEnrollmentState('enrolled')
+    setEnrollmentMessage(warning)
+  }, [])
+
   const resetReceiverConnections = useCallback(() => {
     recoveryGenerationRef.current += 1
     connection.disconnect()
     setPresenceState('offline')
+    setBrowsers([])
     setRecoveryGeneration(recoveryGenerationRef.current)
   }, [])
 
-  const refreshDeviceStatus = useCallback(async () => {
+  const refreshDeviceStatus = useCallback(async (includeDevices = false) => {
     const request = ++deviceStatusRequest.current
     try {
-      const result = await window.copyrade.device.getStatus()
+      const result = await window.copyrade.device.getStatus(includeDevices)
       if (request !== deviceStatusRequest.current) return
       if (result.enrolled) {
-        setEnrollmentState('enrolled')
-        setEnrollmentMessage(
-          result.warning ?? `${result.device.name} is registered to your account.`,
-        )
+        showRegisteredDevice(result.device.name, result.warning)
+        if (includeDevices) setRegisteredPCs(result.devices)
       } else if (result.error) {
         setEnrollmentState('error')
         setEnrollmentMessage(result.error)
       } else {
         setEnrollmentState('unenrolled')
+        setDeviceName('')
+        setBrowsers([])
+        setRegisteredPCs(undefined)
+        setReceipt(null)
+        setStatusMessage('')
         setEnrollmentMessage(
-          result.message ?? 'Register this PC before using authenticated connections.',
+          result.message ?? 'Register this PC to receive from your phone',
         )
       }
     } catch {
@@ -66,11 +161,48 @@ function App() {
       setEnrollmentState('error')
       setEnrollmentMessage('The protected desktop bridge did not respond.')
     }
-  }, [])
+  }, [showRegisteredDevice])
+
+  async function refreshDevices() {
+    setRefreshingDevices(true)
+    await refreshDeviceStatus(true)
+    setRefreshingDevices(false)
+  }
+
+  async function renamePC(name: string) {
+    setRenaming(true)
+    setRenameError('')
+    const result = await window.copyrade.device.rename(name)
+      .catch(() => ({ ok: false, error: 'Could not rename this PC' } as const))
+    setRenaming(false)
+    if (result.ok) {
+      deviceStatusRequest.current += 1
+      setDeviceName(result.name)
+      setNameDraft(null)
+    } else {
+      setRenameError(result.error)
+    }
+  }
+
+  async function signOutPC() {
+    const result = await window.copyrade.device.signOut()
+    if (result.ok) {
+      deviceStatusRequest.current += 1
+      resetReceiverConnections()
+      setDeviceName('')
+      setRegisteredPCs(undefined)
+      setEnrollmentState('unenrolled')
+      setEnrollmentMessage('')
+      setReceipt(null)
+      setStatus('idle')
+      setStatusMessage('')
+    }
+    return result
+  }
 
   useEffect(() => {
     const initialStatusTimer = setTimeout(() => {
-      void refreshDeviceStatus()
+      void refreshDeviceStatus(true)
     }, 0)
 
     return () => {
@@ -90,11 +222,19 @@ function App() {
 
   useEffect(() => {
     if (enrollmentState !== 'enrolled') return
-    const interval = setInterval(() => {
-      void refreshDeviceStatus()
-    }, 15_000)
-    return () => clearInterval(interval)
-  }, [enrollmentState, refreshDeviceStatus])
+    function refresh() {
+      void refreshDeviceStatus(page === 'receive' && document.visibilityState === 'visible')
+    }
+    const interval = setInterval(refresh, 15_000)
+    function refreshOnReturn() {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+    }
+  }, [enrollmentState, page, refreshDeviceStatus])
 
   useEffect(() => {
     if (enrollmentState !== 'enrolled' && connection.state !== 'disconnected') {
@@ -118,48 +258,74 @@ function App() {
     }
   }, [resetReceiverConnections])
 
+  async function copyText(text: string) {
+    const result = await window.copyrade.clipboard.writeText(text).catch(() => null)
+    setStatus(result?.ok ? 'success' : 'error')
+    setStatusMessage(result?.ok ? 'Copied to clipboard' : 'Could not copy text')
+  }
+
+  async function saveCopy(file: NonNullable<Receipt['file']>) {
+    setSavingCopy(true)
+    try {
+      const result = await window.copyrade.files.savePhoto(file.filename, file.bytes, 'ask')
+      setStatus(result.ok ? 'success' : 'error')
+      setStatusMessage(result.ok ? 'File saved' : result.error.message)
+    } catch {
+      setStatus('error')
+      setStatusMessage('Could not save the file')
+    } finally {
+      setSavingCopy(false)
+    }
+  }
+
+  const recordReceipt = useEffectEvent((item: Omit<Receipt, 'at'>) => {
+    if (enrollmentState !== 'enrolled') return
+    setReceipt({ ...item, at: Date.now(), text: preview ? item.text : undefined })
+    setStatus('success')
+    setStatusMessage('')
+  })
+
+  const receiveFile = useEffectEvent(async (filename: string, bytes: Uint8Array, signal: AbortSignal) => {
+    setStatus('writing')
+    setStatusMessage(fileMode === 'clipboard' ? 'Copying file…' : 'Saving file…')
+    const result = await window.copyrade.files.savePhoto(filename, bytes, fileMode).catch(() => ({
+      ok: false, error: { code: 'WRITE_FAILED', message: 'Could not receive the file' },
+    } as const))
+    if (signal.aborted) {
+      setStatus('idle')
+      setStatusMessage('')
+    } else if (result.ok) {
+      recordReceipt({
+        kind: 'file',
+        file: { filename, bytes },
+      })
+    } else {
+      setStatus('error')
+      setStatusMessage(result.error.message)
+    }
+    return result
+  })
+
   useEffect(() => {
     const imageReceiver = new BinaryTransferReceiver({
-      writeImage: (mimeType, bytes) => window.copyrade.clipboard.writeImage(mimeType, bytes),
-      saveFile: (filename, bytes, signal) => new Promise((resolve) => {
-        const dismiss = () => setPendingPhoto((current) => current === photo ? null : current)
-        const photo: PendingPhoto = {
-          filename,
-          save() {
-            dismiss()
-            if (signal.aborted) return
-            setStatus('writing')
-            setStatusMessage('Saving photo…')
-            void window.copyrade.files.savePhoto(filename, bytes).then((result) => {
-              setStatus(result.ok ? 'success' : 'error')
-              setStatusMessage(result.ok ? 'Photo saved.' : result.error.message)
-              resolve(result)
-            }).catch(() => {
-              setStatus('error')
-              setStatusMessage('Windows could not save the file.')
-              resolve({ ok: false, error: { code: 'WRITE_FAILED', message: 'Windows could not save the file.' } })
-            })
-          },
-          discard() {
-            dismiss()
-            resolve({ ok: false, error: { code: 'WRITE_FAILED', message: 'The file was not saved.' } })
-          },
+      writeImage: async (mimeType, bytes) => {
+        const result = await window.copyrade.clipboard.writeImage(mimeType, bytes)
+        if (result.ok) {
+          recordReceipt({
+            kind: 'image',
+            file: { filename: mimeType === 'image/png' ? 'Image.png' : 'Image.jpg', bytes },
+          })
+        } else {
+          setStatus('error')
+          setStatusMessage(result.error.message)
         }
-        if (signal.aborted) {
-          photo.discard()
-          return
-        }
-        signal.addEventListener('abort', photo.discard, { once: true })
-        setPendingPhoto(photo)
-      }),
+        return result
+      },
+      saveFile: (filename, bytes, signal) => receiveFile(filename, bytes, signal),
       send: (message) => connection.sendData(message),
       onWriteStart: () => {
         setStatus('writing')
-        setStatusMessage('Writing received image to the Windows clipboard...')
-      },
-      onWriteComplete: () => {
-        setStatus('success')
-        setStatusMessage('The received image is ready to paste.')
+        setStatusMessage('Copying image…')
       },
     })
     const unsubscribeState = connection.subscribe((state) => {
@@ -172,20 +338,21 @@ function App() {
         if (await imageReceiver.handleMessage(raw)) {
           return
         }
+        let previewText = ''
         const result = await handleIncomingTextTransfer(raw, {
-          writeText: (text) => window.copyrade.clipboard.writeText(text),
+          writeText: (text) => {
+            previewText = text
+            return window.copyrade.clipboard.writeText(text)
+          },
           send: (message) => connection.sendData(message),
           onWriteStart: () => {
             setStatus('writing')
-            setStatusMessage('Writing received text to the Windows clipboard...')
+            setStatusMessage('Copying text…')
           },
         })
 
         if (result.ok) {
-          setStatus('success')
-          setStatusMessage(
-            `Received clipboard write acknowledged (${result.byteLength.toLocaleString()} bytes).`,
-          )
+          recordReceipt({ kind: 'text', text: previewText })
         } else {
           setStatus('error')
           setStatusMessage(result.message)
@@ -226,6 +393,12 @@ function App() {
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null
     let retryDelay = 1_000
 
+    const expiryTimer = setInterval(() => {
+      const cutoff = Date.now() - 25_000
+      setBrowsers((list) => list.some((item) => item.lastSeen < cutoff)
+        ? list.filter((item) => item.lastSeen >= cutoff) : list)
+    }, 5000)
+
     const connectPresence = async () => {
       setPresenceState('connecting')
       const authorization = await window.copyrade.device.getPresenceTicket()
@@ -246,14 +419,26 @@ function App() {
         heartbeatTimer = setInterval(() => socket?.send('ping'), 10_000)
       }
       socket.onmessage = (event) => {
-        if (typeof event.data !== 'string' || event.data.length > 1024) return
+        if (disposed || typeof event.data !== 'string' || event.data.length > 1024) return
         try {
           const message: unknown = JSON.parse(event.data)
           if (!message || typeof message !== 'object' || !('type' in message)) return
           if (message.type === 'ready') {
             retryDelay = 1_000
             setPresenceState('online')
+          } else if (message.type === 'browser' && 'senderId' in message && typeof message.senderId === 'string'
+            && 'name' in message && typeof message.name === 'string' && 'computer' in message) {
+            const browser = {
+              id: message.senderId, name: message.name, computer: message.computer === true, lastSeen: Date.now(),
+            }
+            setBrowsers((list) => list.some((item) => item.id === browser.id)
+              ? list.map((item) => item.id === browser.id ? browser : item)
+              : [...list.slice(-15), browser])
           } else if (message.type === 'connect') {
+            const name = 'senderName' in message && typeof message.senderName === 'string'
+              ? message.senderName.trim().slice(0, 64) : ''
+            const id = 'senderId' in message && typeof message.senderId === 'string' ? message.senderId : ''
+            setSender({ id, name: name || 'Web browser', computer: 'computer' in message && message.computer === true })
             void handleConnect()
           }
         } catch {
@@ -265,6 +450,7 @@ function App() {
         if (heartbeatTimer) clearInterval(heartbeatTimer)
         heartbeatTimer = null
         socket = null
+        setBrowsers([])
         setPresenceState('offline')
         if (event.code === DEVICE_REVOKED_CLOSE_CODE) {
           recoveryGenerationRef.current += 1
@@ -283,32 +469,10 @@ function App() {
       disposed = true
       if (reconnectTimer) clearTimeout(reconnectTimer)
       if (heartbeatTimer) clearInterval(heartbeatTimer)
+      clearInterval(expiryTimer)
       socket?.close(1000, 'Presence stopped')
     }
   }, [enrollmentState, handleConnect, recoveryGeneration, refreshDeviceStatus])
-
-  async function handleWriteClipboard() {
-    setStatus('writing')
-    setStatusMessage('Writing to the Windows clipboard...')
-
-    try {
-      const result = await window.copyrade.clipboard.writeText(text)
-
-      if (!result.ok) {
-        setStatus('error')
-        setStatusMessage(result.error.message)
-        return
-      }
-
-      setStatus('success')
-      setStatusMessage(
-        `Clipboard write acknowledged (${result.byteLength.toLocaleString()} bytes).`,
-      )
-    } catch {
-      setStatus('error')
-      setStatusMessage('The desktop bridge did not complete the clipboard write.')
-    }
-  }
 
   async function handleLaunchAtLogin(enabled: boolean) {
     setStartupMessage('Saving startup setting...')
@@ -325,12 +489,6 @@ function App() {
     } catch {
       setStartupMessage('The Windows startup setting could not be changed.')
     }
-  }
-
-  function handleTextChange(value: string) {
-    setText(value)
-    setStatus('idle')
-    setStatusMessage('Enter text to test the Windows clipboard.')
   }
 
   function scheduleEnrollmentPoll(intervalSeconds: number, attempt: number) {
@@ -354,8 +512,8 @@ function App() {
       return
     }
     if (result.state === 'enrolled') {
-      setEnrollmentState('enrolled')
-      setEnrollmentMessage(`${result.device.name} is registered to your account.`)
+      showRegisteredDevice(result.device.name)
+      void refreshDeviceStatus(true)
       return
     }
 
@@ -379,8 +537,8 @@ function App() {
       return
     }
     if (result.state === 'enrolled') {
-      setEnrollmentState('enrolled')
-      setEnrollmentMessage(`${result.device.name} is registered to your account.`)
+      showRegisteredDevice(result.device.name)
+      void refreshDeviceStatus(true)
       return
     }
 
@@ -397,8 +555,8 @@ function App() {
     try {
       const result = await window.copyrade.device.cancelEnrollment()
       if (result.state === 'enrolled') {
-        setEnrollmentState('enrolled')
-        setEnrollmentMessage(`${result.device.name} is registered to your account.`)
+        showRegisteredDevice(result.device.name)
+        void refreshDeviceStatus(true)
       } else {
         setEnrollmentState('unenrolled')
         setEnrollmentMessage('Registration cancelled. You can start again.')
@@ -409,111 +567,316 @@ function App() {
     }
   }
 
-  return (
-    <main className="app-shell">
-      <section className="diagnostic-card" aria-labelledby="page-title">
-        <header>
-          <h1 id="page-title">Copyrade Desktop</h1>
-        </header>
+  const isRegistered = enrollmentState === 'enrolled'
+  const receiverState = isRegistered ? presenceState : 'offline'
+  const mobileState = connectionState === 'connected' ? 'connected'
+    : connectionState === 'signaling' || connectionState === 'connecting' ? 'connecting'
+      : 'offline'
+  const registrationPending = ['loading', 'starting', 'waiting', 'cancelling'].includes(enrollmentState)
 
-        <section aria-labelledby="device-enrollment-title">
-          <h2 id="device-enrollment-title">This Windows device</h2>
-          {enrollmentState !== 'enrolled' && (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleStartEnrollment()}
-                disabled={enrollmentState === 'loading' || enrollmentState === 'starting' || enrollmentState === 'waiting' || enrollmentState === 'cancelling'}
-              >
-                {enrollmentState === 'starting' ? 'Opening browser...' : enrollmentState === 'waiting' ? 'Waiting for approval...' : 'Register this PC'}
-              </button>
-              {(enrollmentState === 'waiting' || enrollmentState === 'cancelling') && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => void handleCancelEnrollment()}
-                  disabled={enrollmentState === 'cancelling'}
-                >
-                  Cancel registration
+  const pcName = isRegistered && deviceName ? deviceName : 'Windows PC'
+  const receiverLabel = !isRegistered ? 'Not registered' : receiverState === 'online' ? 'Online'
+    : receiverState === 'connecting' ? 'Starting…' : 'Offline'
+  const mobileLabel = mobileState === 'connected' ? 'Connected'
+    : mobileState === 'connecting' ? 'Connecting…' : 'Not connected'
+
+  const registration = (
+    <>
+      {enrollmentMessage && (
+        <p role={enrollmentState === 'error' ? 'alert' : 'status'}
+          className={enrollmentState === 'error' ? 'status status--error' : 'status'}>{enrollmentMessage}</p>
+      )}
+      {!isRegistered && (
+        <div className="action-row">
+          <button type="button" className="primary-button" onClick={() => void handleStartEnrollment()}
+            disabled={registrationPending}>
+            {enrollmentState === 'starting' ? 'Opening browser…'
+              : enrollmentState === 'waiting' ? 'Waiting for approval…' : 'Register this PC'}
+          </button>
+          {(enrollmentState === 'waiting' || enrollmentState === 'cancelling') && (
+            <button type="button" className="secondary-button" onClick={() => void handleCancelEnrollment()}
+              disabled={enrollmentState === 'cancelling'}>
+              Cancel registration
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  return (
+    <div className="desktop-shell" data-sidebar-open={sidebarOpen}>
+      <header className="desktop-header">
+        <button type="button" className="icon-button menu-button"
+          aria-label={sidebarOpen ? 'Collapse navigation' : 'Expand navigation'}
+          aria-expanded={sidebarOpen} aria-controls="desktop-navigation"
+          title={sidebarOpen ? 'Collapse navigation' : 'Expand navigation'}
+          onClick={() => setSidebarOpen((open) => !open)}>
+          <InterfaceIcon name="menu" />
+        </button>
+        {sidebarOpen && <CopyradeWordmark />}
+      </header>
+
+      <div className="desktop-workspace">
+        <nav className="desktop-navigation" id="desktop-navigation" aria-label="Copyrade navigation">
+          <div className="navigation-main">
+            <div className="navigation-pages">
+              {pages.map(({ id, label, icon }) => (
+                <button type="button" key={id} className="navigation-button" aria-label={label}
+                  title={sidebarOpen ? undefined : label} aria-current={id === page ? 'page' : undefined}
+                  onPointerDown={animateNavigationPress} onClick={() => navigate(id)}>
+                  <InterfaceIcon name={icon} />
+                  {id === 'settings' && updates.message.startsWith('Update available') &&
+                    <span className="update-dot" title={updates.message} />}
+                  <span className="navigation-label">{label}</span>
+                  <span className="navigation-press" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+        </nav>
+
+        <main key={page} className="desktop-content">
+          {page === 'receive' && (
+            <section className="desktop-page" aria-labelledby="receive-title">
+              <h2 id="receive-title">Receive</h2>
+              <section className="local-device" aria-labelledby="local-device-title">
+                <h3 id="local-device-title">This PC</h3>
+                <div className="receiver-identity">
+                  <span className="receiver-icon" data-state={receiverState}>
+                    <InterfaceIcon name="computer" />
+                  </span>
+                  <div className="identity-copy">
+                    <div className="device-name">
+                      <strong>{pcName}</strong>
+                      {isRegistered && (
+                        <button type="button" className="icon-button rename-button" aria-label="Rename this PC"
+                          title="Rename this PC" aria-expanded={nameDraft !== null}
+                          onClick={() => { setRenameError(''); setNameDraft(deviceName) }}>
+                          <InterfaceIcon name="edit" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="connection-label" data-state={receiverState} role="status">{receiverLabel}</p>
+                  </div>
+                </div>
+                {nameDraft !== null && isRegistered && (
+                  <form className="rename-form" onSubmit={(event) => {
+                    event.preventDefault()
+                    void renamePC(nameDraft.trim())
+                  }}>
+                    <label htmlFor="pc-name">Device name</label>
+                    <input id="pc-name" autoFocus maxLength={64} value={nameDraft} required
+                      disabled={renaming} onChange={(event) => setNameDraft(event.target.value)} />
+                    {renameError && <p className="status status--error" role="alert">{renameError}</p>}
+                    <div className="action-row">
+                      <button type="button" className="secondary-button" disabled={renaming}
+                        onClick={() => setNameDraft(null)}>Cancel</button>
+                      <button type="submit" className="primary-button"
+                        disabled={renaming || !nameDraft.trim() || nameDraft.trim() === deviceName}>
+                        {renaming ? 'Saving…' : 'Save name'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+                {registration}
+              </section>
+
+              {isRegistered && (
+                <section className="devices" aria-labelledby="devices-title">
+                  <div className="section-heading">
+                    <h3 id="devices-title">Devices</h3>
+                    <button type="button" className="icon-button device-refresh" aria-label="Refresh devices"
+                      title="Refresh devices" data-refreshing={refreshingDevices} disabled={refreshingDevices}
+                      onClick={() => void refreshDevices()}>
+                      <InterfaceIcon name="refresh" />
+                    </button>
+                  </div>
+                  <ul className="device-list">
+                    {mobileState !== 'offline' && (
+                      <li className="device-list-row" data-state={mobileState}>
+                        <span className="device-badge"><InterfaceIcon name={sender.computer ? "computer" : "phone"} /></span>
+                        <div className="identity-copy">
+                          <strong>{sender.name}</strong>
+                          <p className="connection-label" data-state={mobileState} role="status">{mobileLabel}</p>
+                        </div>
+                        <button type="button" className="icon-button disconnect-button"
+                          aria-label="Disconnect web app" title="Disconnect web app" onClick={() => connection.disconnect()}>
+                          <InterfaceIcon name="disconnect" />
+                        </button>
+                      </li>
+                    )}
+                    {browsers.filter((browser) => mobileState === 'offline' || browser.id !== sender.id).map((browser) => (
+                      <li className="device-list-row" key={browser.id} data-state="online">
+                        <span className="device-badge"><InterfaceIcon name={browser.computer ? 'computer' : 'phone'} /></span>
+                        <div className="identity-copy">
+                          <strong>{browser.name}</strong>
+                          <p className="connection-label" data-state="online">Online</p>
+                        </div>
+                      </li>
+                    ))}
+                    {registeredPCs?.map((device) => (
+                      <li className="device-list-row" key={device.id} data-state={device.online ? 'online' : 'offline'}>
+                        <span className="device-badge"><InterfaceIcon name="computer" /></span>
+                        <div className="identity-copy">
+                          <strong>{device.name}</strong>
+                          <p className="connection-label" data-state={device.online ? 'online' : 'offline'}>
+                            {device.online ? 'Online' : 'Offline'}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {registeredPCs === undefined ? <p className="status">Couldn’t load other PCs</p>
+                    : registeredPCs.length === 0 && browsers.length === 0 && mobileState === 'offline'
+                      ? <p className="status">No other devices</p> : null}
+                </section>
+              )}
+              {connectionError && <p role="alert" className="status status--error">{connectionError}</p>}
+
+              <section className="received" aria-labelledby="received-title">
+                <h3 id="received-title">
+                  {receipt ? <DeliveryTime key={receipt.at} deliveredAt={receipt.at} label="Received" /> : 'Received'}
+                </h3>
+                {receipt && (
+                  <div className="last-receipt">
+                    <div className="receipt-summary">
+                      <InterfaceIcon name={receipt.kind === 'text' ? 'text' : 'picture'} />
+                      <div>
+                        <strong>{receipt.file?.filename ?? 'Text'}</strong>
+                      </div>
+                      {receipt.file && (
+                        <button type="button" className="icon-button" disabled={savingCopy || status === 'writing'}
+                          aria-label="Save as" title="Save as" onClick={() => receipt.file && void saveCopy(receipt.file)}>
+                          <InterfaceIcon name="receive" />
+                        </button>
+                      )}
+                      {receipt.text && (
+                        <button type="button" className="icon-button" disabled={status === 'writing'}
+                          aria-label="Copy text" title="Copy text" onClick={() => receipt.text && void copyText(receipt.text)}>
+                          <InterfaceIcon name="copy" />
+                        </button>
+                      )}
+                    </div>
+                    {preview && (receipt.text || receipt.file) && (
+                      <section className="receipt-preview" aria-labelledby="preview-title">
+                        <h4 id="preview-title">Preview</h4>
+                        {receipt.text && <pre>{receipt.text.length > 2048 ? receipt.text.slice(0, 2048) + '…' : receipt.text}</pre>}
+                        {receipt.file && <ImagePreview key={receipt.at} file={receipt.file} />}
+                      </section>
+                    )}
+                  </div>
+                )}
+                <p className={'status status--' + status} role="status">
+                  {statusMessage || (!receipt && 'No transfers yet')}
+                </p>
+              </section>
+            </section>
+          )}
+
+          {page === 'account' && (
+            <section className="desktop-page" aria-labelledby="account-title">
+              <h2 id="account-title">Account</h2>
+              {isRegistered
+                ? <DesktopAccount onSignOut={signOutPC} onManage={(link) => void openLink(link)} />
+                : registration}
+            </section>
+          )}
+
+          {page === 'settings' && (
+            <section className="desktop-page" aria-labelledby="settings-title">
+              <h2 id="settings-title">Settings</h2>
+              {isRegistered && (
+                <button className="account-shortcut" type="button" onClick={() => navigate('account')}>
+                  <InterfaceIcon name="account" /> Account and sign in methods <InterfaceIcon name="chevron" />
                 </button>
               )}
-            </>
+              <div className="settings-group">
+                <AppearanceSetting theme={theme} onChange={changeTheme} oled />
+              </div>
+              <div className="settings-group">
+                <h3>Windows startup</h3>
+                <label className="startup-setting">
+                  Start Copyrade when I sign in to Windows
+                  <Checkbox checked={launchAtLogin ?? false} disabled={launchAtLogin === null}
+                    onChange={(event) => void handleLaunchAtLogin(event.target.checked)} />
+                </label>
+                {startupMessage && <p role="status" className="muted">{startupMessage}</p>}
+              </div>
+              <section className="settings-group receive-settings">
+                <label className="file-choice">
+                  <span>Received files</span>
+                  <span className="file-dropdown">
+                    <select value={fileMode} aria-describedby="file-mode-help" onChange={(event) => {
+                      const value = event.target.value as FileMode
+                      setFileMode(value)
+                      localStorage.setItem('copyrade:file-mode', value)
+                    }}>
+                      <option value="clipboard">Copy to clipboard</option>
+                      <option value="ask">Ask where to save</option>
+                      <option value="download">Save to Downloads</option>
+                    </select>
+                    <InterfaceIcon name="chevron" />
+                  </span>
+                </label>
+                <p className="muted" id="file-mode-help">{fileMode === 'clipboard'
+                  ? 'Paste in File Explorer within an hour, before copying another file or quitting Copyrade'
+                  : fileMode === 'ask' ? 'Choose where to save each file' : 'Automatically save files to Downloads'}</p>
+                <label className="startup-setting">
+                  Show received text and images
+                  <Checkbox checked={preview} onChange={(event) => {
+                    const enabled = event.target.checked
+                    setPreview(enabled)
+                    if (!enabled) setReceipt((last) => last && { ...last, text: undefined })
+                    localStorage.setItem('copyrade:preview', String(enabled))
+                  }} />
+                </label>
+              </section>
+              <section className="settings-group">
+                <h3>Updates</h3>
+                <label className="startup-setting">
+                  Automatically check for updates
+                  <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
+                </label>
+                <div className="action-row">
+                  <button type="button" className="secondary-button" disabled={updates.checking}
+                    onClick={() => void updates.check()}>
+                    <InterfaceIcon name="refresh" /> {updates.checking ? 'Checking…' : 'Check for updates'}
+                  </button>
+                  <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
+                    <InterfaceIcon name="external" /> View releases
+                  </button>
+                </div>
+                <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
+              </section>
+              <section className="settings-group about-copyrade" aria-labelledby="about-title">
+                <h3 id="about-title">About</h3>
+                <div className="about-product">
+                  <span className="copyrade-mark" aria-hidden="true" />
+                  <div>
+                    <strong>Copyrade</strong>
+                    <p className="muted">Version {version}</p>
+                  </div>
+                </div>
+                <p className="muted copyright">Copyright © 2026 Abdullah Ijaz</p>
+                <div className="action-row">
+                  <button type="button" className="secondary-button" onClick={() => void openLink('privacy')}>
+                    <InterfaceIcon name="info" />
+                    Security and privacy
+                  </button>
+                  <button type="button" className="secondary-button" onClick={() => void openLink('github')}>
+                    <span className="provider-mark provider-mark--github" aria-hidden="true" />
+                    GitHub
+                  </button>
+                </div>
+              </section>
+            </section>
           )}
-          <p role={enrollmentState === 'error' ? 'alert' : 'status'}>
-            {enrollmentMessage}
-          </p>
-        </section>
-
-        {pendingPhoto && (
-          <section aria-labelledby="received-photo-title">
-            <h2 id="received-photo-title">Received photo</h2>
-            <p role="status" className="received-filename">{pendingPhoto.filename}</p>
-            <button type="button" onClick={pendingPhoto.save}>Save file</button>
-            <button type="button" className="secondary-button" onClick={pendingPhoto.discard}>Discard</button>
-          </section>
-        )}
-
-        <section aria-labelledby="startup-title">
-          <h2 id="startup-title">Startup</h2>
-          <label className="startup-setting">
-            <input
-              type="checkbox"
-              checked={launchAtLogin ?? false}
-              disabled={launchAtLogin === null}
-              onChange={(event) => void handleLaunchAtLogin(event.target.checked)}
-            />
-            <span>Start Copyrade when I sign in to Windows</span>
-          </label>
-          {startupMessage && <p role="status">{startupMessage}</p>}
-        </section>
-
-        <label htmlFor="clipboard-text">Clipboard test</label>
-        <textarea
-          id="clipboard-text"
-          value={text}
-          onChange={(event) => handleTextChange(event.target.value)}
-          placeholder="For example: Copyrade clipboard test"
-          rows={7}
-          maxLength={1024 * 1024}
-        />
-
-        <button
-          type="button"
-          onClick={handleWriteClipboard}
-          disabled={status === 'writing' || text.length === 0}
-        >
-          {status === 'writing' ? 'Writing...' : 'Write to Windows clipboard'}
-        </button>
-
-        <p className={`status status--${status}`} role="status" aria-live="polite">
-          {statusMessage}
-        </p>
-
-        <p className="privacy-note">
-          Local test text goes directly to Electron's main process. Text received
-          from mobile is validated before the same protected clipboard operation.
-          Copyrade does not persist or log clipboard contents.
-        </p>
-
-        <section aria-label="Account connection">
-          <h2>Mobile connection</h2>
-          <p role="status">
-            Receiver: {enrollmentState === 'enrolled' ? presenceState : 'offline'}
-          </p>
-          <p role="status">
-            Mobile: {connectionState === 'connected' ? 'online' : 'offline'}
-          </p>
-          {connectionError && <p role="alert">{connectionError}</p>}
-          <button
-            type="button"
-            onClick={() => connection.disconnect()}
-            disabled={connectionState === 'disconnected'}
-          >
-            Disconnect
-          </button>
-        </section>
-      </section>
-    </main>
+          {linkError && <p role="alert" className="status status--error">{linkError}</p>}
+        </main>
+      </div>
+    </div>
   )
 }
 

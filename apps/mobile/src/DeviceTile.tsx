@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
-import { InterfaceIcon } from './InterfaceIcon'
+import { InterfaceIcon } from '../../../ui/InterfaceIcon'
 
 const HOLD_MS = 500
 const MOVE_TOLERANCE = 10

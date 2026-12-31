@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  browserPresence,
   isPresenceFresh,
   isValidSignal,
   shouldNotifyPeerOnClose,
@@ -48,6 +49,22 @@ describe('signaling socket replacement', () => {
     assert.equal(shouldNotifyPeerOnClose(4001), false)
     assert.equal(shouldNotifyPeerOnClose(1000), true)
     assert.equal(shouldNotifyPeerOnClose(1011), true)
+  })
+})
+
+describe('browser presence', () => {
+  const senderId = '01234567-89ab-4cde-abcd-0123456789ab'
+  it('relays only the display fields to PCs', () => {
+    const input = { type: 'refresh', senderId, name: ' Phone\n', computer: false, extra: 'ignored' }
+    assert.deepEqual(browserPresence(JSON.stringify(input)), {
+      type: 'browser', senderId, name: 'Phone', computer: false,
+    })
+  })
+
+  it('ignores legacy refreshes, malformed data and oversized names', () => {
+    assert.equal(browserPresence('refresh'), null)
+    assert.equal(browserPresence('{}'), null)
+    assert.equal(browserPresence(JSON.stringify({ type: 'refresh', senderId, computer: true, name: 'x'.repeat(513) })), null)
   })
 })
 
