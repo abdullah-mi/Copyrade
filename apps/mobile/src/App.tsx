@@ -40,7 +40,7 @@ const DISCONNECT_CONFIRMATION_STORAGE_KEY = 'copyrade:confirm-disconnect-all'
 const THEME_STORAGE_KEY = 'copyrade:theme'
 const THEMES = ['system', 'light', 'dark'] as const
 type Theme = (typeof THEMES)[number]
-type Panel = { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove'; deviceId: string }
+type Panel = { kind: 'settings' | 'account' | 'disconnect-all' } | { kind: 'device' | 'remove' | 'rename'; deviceId: string }
 
 const AUTHORIZATION_HOSTS: Record<SocialProvider, string> = {
   github: 'github.com',
@@ -133,13 +133,16 @@ function animateCheckboxPress(event: ReactPointerEvent<HTMLSpanElement>) {
 
 function App() {
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [deviceNameDraft, setDeviceNameDraft] = useState('')
+  const [renameError, setRenameError] = useState('')
+  const [isRenamingDevice, setIsRenamingDevice] = useState(false)
   const [showAutoConnectHelp, setShowAutoConnectHelp] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const textField = useRef<HTMLTextAreaElement>(null)
   const headerPanel = panel?.kind === 'settings' || panel?.kind === 'account' ? panel.kind : null
-  const dialogOpen = panel?.kind === 'device' || panel?.kind === 'remove' || panel?.kind === 'disconnect-all'
+  const dialogOpen = Boolean(panel) && headerPanel === null
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
@@ -154,6 +157,7 @@ function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('idle')
   const [authMessage, setAuthMessage] = useState(getAuthCallbackMessage)
   const [devices, setDevices] = useState<RegisteredDevice[]>([])
+  const deviceRefreshEpoch = useRef(0)
   const [deviceMessage, setDeviceMessage] = useState('')
   const [isRefreshingDevices, setIsRefreshingDevices] = useState(false)
   const [enrollmentReview, setEnrollmentReview] = useState<EnrollmentReview | null>(null)
@@ -268,9 +272,11 @@ function App() {
   }
 
   const refreshDevices = useCallback(async () => {
+    const epoch = deviceRefreshEpoch.current
     const response = await fetch('/api/devices')
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
+    if (epoch !== deviceRefreshEpoch.current) return
     setDevices(body.devices)
     setDeviceMessage('')
   }, [])
@@ -286,8 +292,8 @@ function App() {
     if (icon && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       do {
         const turn = icon.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
-          duration: 550,
-          easing: 'cubic-bezier(0.15, 0.65, 0.25, 1)',
+          duration: 650,
+          easing: 'cubic-bezier(0.42, 0, 0.25, 1)',
         })
         try {
           await turn.finished
@@ -1031,6 +1037,45 @@ function App() {
     }
   }
 
+  function openDeviceRename(device: RegisteredDevice) {
+    setDeviceNameDraft(device.name)
+    setRenameError('')
+    setPanel({ kind: 'rename', deviceId: device.id })
+  }
+
+  async function handleRenameDevice(deviceId: string) {
+    if (isRenamingDevice || !deviceNameDraft.trim()) return
+    setIsRenamingDevice(true)
+    setRenameError('')
+    try {
+      const response = await fetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: deviceNameDraft }),
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (response.status === 404) {
+        setRenameError('This PC is no longer registered')
+        void refreshDevices().catch(() => undefined)
+        return
+      }
+      if (response.status === 400) {
+        setRenameError('Enter a name between 1 and 64 characters')
+        return
+      }
+      if (!response.ok) throw new Error('Rename failed')
+      const { name } = await response.json() as { name?: unknown }
+      if (typeof name !== 'string') throw new Error('Missing device name')
+      deviceRefreshEpoch.current += 1
+      setDevices((current) => current.map((device) => device.id === deviceId ? { ...device, name } : device))
+      setPanel({ kind: 'device', deviceId })
+    } catch {
+      setRenameError('Couldn’t rename this PC. Try again')
+    } finally {
+      setIsRenamingDevice(false)
+    }
+  }
+
   async function handleRevokeDevice(deviceId: string) {
     setDeviceMessage('Removing device...')
     try {
@@ -1199,8 +1244,10 @@ function App() {
         <dialog className="transfer-dialog" id="transfer-panel" aria-labelledby="panel-title"
           aria-describedby={panel?.kind === 'disconnect-all' ? 'disconnect-all-description' : undefined}
           ref={dialogRef}
-          onCancel={(event) => { event.preventDefault(); setPanel(null) }}
-          onPointerDown={(event) => { if (event.target === event.currentTarget) setPanel(null) }}>
+          onCancel={(event) => { event.preventDefault(); if (!isRenamingDevice) setPanel(null) }}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !isRenamingDevice) setPanel(null)
+          }}>
           <div className="transfer-panel">
             <div className="panel-heading">
               <div className="panel-device">
@@ -1208,10 +1255,18 @@ function App() {
                   <InterfaceIcon name={panel?.kind === 'disconnect-all' ? 'disconnect' : 'computer'} />
                 </span>
                 <h2 id="panel-title">
-                  {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?' : managedDevice?.name ?? 'Device'}
+                  {panel?.kind === 'disconnect-all' ? 'Disconnect all devices?'
+                    : panel?.kind === 'rename' ? 'Rename PC' : managedDevice?.name ?? 'Device'}
                 </h2>
+                {panel?.kind === 'device' && managedDevice && (
+                  <button type="button" className="icon-button rename-device"
+                    aria-label="Rename PC" title="Rename PC" onClick={() => openDeviceRename(managedDevice)}>
+                    <InterfaceIcon name="edit" />
+                  </button>
+                )}
               </div>
-              <button type="button" className="icon-button" aria-label="Close" onClick={() => setPanel(null)}>
+              <button type="button" className="icon-button close-device-menu"
+                aria-label="Close" disabled={isRenamingDevice} onClick={() => setPanel(null)}>
                 <InterfaceIcon name="close" />
               </button>
             </div>
@@ -1226,19 +1281,48 @@ function App() {
               </>
             )}
             {panel?.kind === 'device' && managedDevice && (
-              <div className="panel-actions">
+              <div className="device-menu-actions">
                 {canDisconnectManaged ? (
-                  <button type="button" className="secondary-button disconnect-button" onClick={() => {
+                  <button type="button" className="secondary-button device-menu-action disconnect-button" onClick={() => {
                     disconnectFromDevice()
                     setPanel(null)
-                  }}>{isConnecting ? 'Cancel connection' : 'Disconnect'}</button>
+                  }}>
+                    <InterfaceIcon name="disconnect" />
+                    {isConnecting ? 'Cancel connection' : 'Disconnect'}
+                  </button>
                 ) : (
-                  <button type="button" className="primary-button" disabled={!managedDevice.online || canDisconnect}
-                    onClick={() => { setPanel(null); void handleConnect(managedDevice.id) }}>Connect</button>
+                  <button type="button" className="secondary-button device-menu-action"
+                    disabled={!managedDevice.online || canDisconnect}
+                    onClick={() => { setPanel(null); void handleConnect(managedDevice.id) }}>
+                    <InterfaceIcon name="connect" />
+                    Connect
+                  </button>
                 )}
-                <button type="button" className="secondary-button disconnect-button"
-                  onClick={() => setPanel({ kind: 'remove', deviceId: managedDevice.id })}>Remove device</button>
+                <button type="button" className="secondary-button device-menu-action disconnect-button"
+                  onClick={() => setPanel({ kind: 'remove', deviceId: managedDevice.id })}>
+                  <InterfaceIcon name="trash" />
+                  Remove device
+                </button>
               </div>
+            )}
+            {panel?.kind === 'rename' && (
+              <form className="rename-device-form" onSubmit={(event) => {
+                event.preventDefault()
+                void handleRenameDevice(panel.deviceId)
+              }}>
+                <label htmlFor="device-name">Device name</label>
+                <input id="device-name" autoFocus required maxLength={64} value={deviceNameDraft}
+                  disabled={isRenamingDevice} onChange={(event) => setDeviceNameDraft(event.target.value)} />
+                {renameError && <p className="rename-error" role="alert">{renameError}</p>}
+                <div className="panel-actions">
+                  <button type="button" className="secondary-button compact-button" disabled={isRenamingDevice}
+                    onClick={() => setPanel({ kind: 'device', deviceId: panel.deviceId })}>Cancel</button>
+                  <button type="submit" className="primary-button compact-button"
+                    disabled={isRenamingDevice || !deviceNameDraft.trim() || deviceNameDraft === managedDevice?.name}>
+                    {isRenamingDevice ? 'Saving…' : 'Save name'}
+                  </button>
+                </div>
+              </form>
             )}
             {panel?.kind === 'remove' && managedDevice && (
               <RemovalConfirmation

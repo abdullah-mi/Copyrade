@@ -130,6 +130,17 @@ export class D1DeviceRepository implements DeviceRepository {
     return result.results
   }
 
+  async renameDevice(userId: string, deviceId: string, name: string): Promise<boolean> {
+    const result = await this.database
+      .prepare(
+        `UPDATE device SET name = ?
+         WHERE id = ? AND userId = ? AND revokedAt IS NULL`,
+      )
+      .bind(name, deviceId, userId)
+      .run()
+    return result.meta.changes === 1
+  }
+
   async revokeDevice(
     userId: string,
     deviceId: string,

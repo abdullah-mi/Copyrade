@@ -32,7 +32,7 @@ function ProviderIdentity({ method }: { method: SignInMethod }) {
     return () => request.abort()
   }, [method.id, method.providerId])
 
-  return identity ? <span className="provider-identity">{identity}</span> : null
+  return identity ? <span className="provider-identity" title={identity}>{identity}</span> : null
 }
 
 export function AccountDetails({ name, email }: { name: string; email: string }) {

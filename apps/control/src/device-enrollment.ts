@@ -42,6 +42,7 @@ export interface DeviceRepository {
   findDeviceByTokenHash(tokenHash: string): Promise<DeviceRecord | null>
   findOwnedDevice(userId: string, deviceId: string): Promise<DeviceRecord | null>
   listDevices(userId: string): Promise<DeviceRecord[]>
+  renameDevice(userId: string, deviceId: string, name: string): Promise<boolean>
   revokeDevice(userId: string, deviceId: string, revokedAt: number): Promise<boolean>
   pruneEnrollments(before: number): Promise<void>
 }
@@ -266,6 +267,15 @@ export class DeviceEnrollmentService {
 
   findOwnedDevice(userId: string, deviceId: string) {
     return this.repository.findOwnedDevice(userId, deviceId)
+  }
+
+  async rename(userId: string, deviceId: string, value: unknown) {
+    const name = normalizeDeviceName(value)
+    if (!name) return { ok: false, error: 'INVALID_DEVICE_NAME' } as const
+    if (!await this.repository.renameDevice(userId, deviceId, name)) {
+      return { ok: false, error: 'NOT_FOUND' } as const
+    }
+    return { ok: true, name } as const
   }
 
   revoke(userId: string, deviceId: string) {
