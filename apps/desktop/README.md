@@ -5,7 +5,7 @@ receiver presence, accepts authenticated WebRTC connection requests, validates
 text and image transfers, writes them to the native Windows clipboard, and
 returns a matching acknowledgement.
 
-The [Windows x64 alpha installer](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.1.3)
+The [Windows x64 installer](https://github.com/abdullah-mi/Copyrade/releases)
 is available on GitHub Releases. See the [Windows desktop guide](../../docs/getting-started.md#windows-desktop-app)
 to install, update, uninstall, or reset it.
 

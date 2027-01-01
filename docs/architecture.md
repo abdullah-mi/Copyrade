@@ -167,12 +167,12 @@ presence, signaling, and peer state after suspend/resume or a network
 online/offline transition. An opt-in Windows login setting registers either the
 installed executable or, during development, Electron plus the current app
 path. Automatic starts use a dedicated argument and keep the window hidden in
-the notification area. The unsigned Windows alpha is available on GitHub Releases.
-The source build can check for releases. Users install updates manually.
+the notification area. The unsigned Windows installer is available on GitHub Releases.
+Copyrade can check for releases. Users install updates manually.
 
 ### Original files
 
-The source build can save selected JPEG, PNG, HEIC, and HEIF files up to
+Copyrade can save selected JPEG, PNG, HEIC, and HEIF files up to
 16 MiB. Windows verifies the bytes, then places a file reference on the
 clipboard by default. Users can choose Save As or automatic saves. Electron stores the
 chosen folder in the local app profile. Downloads is the default.

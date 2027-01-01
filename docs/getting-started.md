@@ -7,15 +7,17 @@
 Download the Windows x64 Setup.exe from
 [GitHub Releases](https://github.com/abdullah-mi/Copyrade/releases). Run it,
 open Copyrade from Start, and choose **Register this PC**. Sign in and approve
-the PC in your browser. The alpha installer is unsigned, so Windows may show
+the PC in your browser. The installer is unsigned, so Windows may show
 a publisher warning.
 
 To update, choose **Quit Copyrade** from the tray menu and run the newer
 installer from the same Windows account. Install over the existing copy to
-keep the PC registered. Check GitHub Releases for updates and install them
-manually.
+keep the PC registered. In v0.2.0 or later, open **Settings → Updates → Check for updates**.
+**View releases** opens GitHub, where you can download the installer.
+Automatic checks run at launch and once a day while the app is open.
+You choose when to install each update.
 
-### Settings in the latest source build
+### Desktop settings
 
 - In **Account**, click the pencil to edit your Copyrade name in the browser.
   Return to Copyrade to see the change. For the PC name, use the pencil under

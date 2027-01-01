@@ -52,9 +52,8 @@ versions, and network configurations.
 - Safari may provide a transcoded JPEG when an image is copied from Photos, even
   when the original file was PNG or HEIF.
 - Some Safari copy actions expose only text or the image URL rather than image
-  bytes. Copyrade transfers the representation Safari provides; **Choose
-  image** is the fallback when image bytes are required.
-- For photo file transfer in the source build, use **Browse** to select a
+  bytes. Use the folder button beside **Paste** to select the image directly.
+- For photo file transfer, use **Browse** to select a
   file from iPhone Files. Selecting from the photo library may supply a JPEG
   copy. Coverage for other photo formats and Android is in progress.
 
