@@ -33,6 +33,11 @@ jobs:
           npm run build:shared
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run check
+      - name: Locate Inno Setup
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress --version=6.4.3
+          }
       - name: Build installer
         run: npm run make:windows
       - name: Check packaged files and record installer checksum
@@ -51,12 +56,37 @@ jobs:
           '@ | node --input-type=module
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
-          $fileName = "Copyrade-$version Setup.exe"
-          $installer = "out/make/squirrel.windows/x64/$fileName"
+          $fileName = "Copyrade-$version.Setup.exe"
+          $installer = "out/make/windows/x64/$fileName"
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
           "$hash  $fileName" | Set-Content -LiteralPath "$installer.sha256" -Encoding ascii
           "version=$version" >> $env:GITHUB_OUTPUT
           "path=$installer" >> $env:GITHUB_OUTPUT
+      - name: Test custom installation, repair, upgrade and removal
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'Copyrade test'
+          $installer = '${{ steps.installer.outputs.path }}'
+          function Invoke-SetupTest($exe, $options) {
+            $process = Start-Process -FilePath $exe -ArgumentList $options -Wait -PassThru
+            if ($process.ExitCode) { throw "Setup returned $($process.ExitCode)" }
+          }
+          $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
+          Invoke-SetupTest $installer "$flags /DIR=`"$folder`""
+          $app = Join-Path $folder 'Copyrade.exe'
+          if (!(Test-Path $app)) { throw 'Installation failed' }
+          Remove-Item -LiteralPath $app
+          Invoke-SetupTest $installer $flags
+          if (!(Test-Path $app)) { throw 'Repair failed' }
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler /DVersionNumber=999.99.99 apps/desktop/installer/copyrade.iss
+          if ($LASTEXITCODE) { throw 'Upgrade fixture failed to compile' }
+          Invoke-SetupTest 'out/make/windows/x64/Copyrade-999.99.99.Setup.exe' $flags
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1'
+          if ((Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Upgrade failed' }
+          $older = Start-Process -FilePath $installer -ArgumentList $flags -Wait -PassThru
+          if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Downgrade allowed' }
+          Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
+          if (Test-Path $app) { throw 'Uninstall failed' }
       - name: Upload Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

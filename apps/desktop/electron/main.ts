@@ -13,6 +13,10 @@ import {
   Tray,
 } from 'electron'
 import type { IpcMainInvokeEvent, WebFrameMain } from 'electron'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { rm } from 'node:fs/promises'
+import { downloadInstaller, validAsset, type Installer } from './installer.js'
 import { join } from 'node:path'
 import { SaveFolder } from './save-folder.js'
 import { checkWindowsRelease } from './updates.js'
@@ -382,14 +386,48 @@ ipcMain.handle(SYSTEM_WINDOW_APPEARANCE_CHANNEL, (event, appearance: unknown) =>
 })
 
 let installerPath: string | undefined
+let update: Installer | undefined
+let installing = false
+const updateDir = join(app.getPath('userData'), 'update-downloads')
+
+ipcMain.handle('system:install-update', async (event) => {
+  const asset = update
+  if (!isTrustedSender(event.senderFrame) || !asset || installing || !mainWindow) return 'failed'
+  installing = true
+  try {
+    const choice = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      message: 'Update and restart Copyrade?',
+      detail: 'Copyrade will download the unsigned Windows installer from GitHub and verify its checksum. Restarting will disconnect your devices.',
+      buttons: ['Update and restart', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    if (choice.response !== 0) return 'cancelled'
+    const file = await downloadInstaller(updateDir, asset)
+    const setup = spawn(file, ['/SILENT', '/NORESTART', '/SP-', '/RESTARTCOPYRADE=1'], {
+      detached: true, stdio: 'ignore',
+    })
+    await once(setup, 'spawn')
+    setup.unref()
+    app.quit()
+    return 'started'
+  } catch {
+    return 'failed'
+  } finally {
+    installing = false
+  }
+})
 
 ipcMain.handle('system:check-updates', async (event) => {
   if (!isTrustedSender(event.senderFrame)) return { message: 'Update check unavailable', available: false }
   const result = await checkWindowsRelease(app.getVersion()).catch(() => 'Could not check for updates')
   installerPath = typeof result === 'string' ? undefined : result.path
+  update = app.isPackaged && process.platform === 'win32' && typeof result !== 'string' && validAsset(result)
+    ? { path: result.path, digest: result.digest, size: result.size } : undefined
   return typeof result === 'string'
     ? { message: result, available: false }
-    : { message: result.message, available: true }
+    : { message: result.message, available: true, canInstall: !!update }
 })
 
 ipcMain.handle(SYSTEM_OPEN_LINK_CHANNEL, async (event, link: unknown) => {
@@ -427,6 +465,7 @@ app.on('before-quit', () => {
 })
 
 if (hasSingleInstanceLock) app.whenReady().then(async () => {
+  await rm(updateDir, { recursive: true, force: true }).catch(() => undefined)
   await clipboardFiles.sweep().catch(() => undefined)
   await createTray().catch(() => {
     tray = null

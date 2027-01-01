@@ -839,14 +839,14 @@ function App() {
                     <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
                   </label>
                   <div className="action-row">
-                    <button type="button" className="secondary-button" disabled={updates.checking}
+                    <button type="button" className="secondary-button" disabled={updates.checking || updates.installing}
                       onClick={() => void updates.check()}>
                       <InterfaceIcon name="refresh" /> {updates.checking ? 'Checking…' : 'Check for updates'}
                     </button>
                     {updates.available && (
-                      <button type="button" className="secondary-button" disabled={updates.checking}
-                        onClick={() => void openLink('installer')}>
-                        Download update
+                      <button type="button" className="secondary-button" disabled={updates.checking || updates.installing}
+                        onClick={() => updates.canInstall ? void updates.install() : void openLink('installer')}>
+                        {updates.installing ? 'Updating?' : updates.canInstall ? 'Update and restart' : 'Download update'}
                       </button>
                     )}
                     <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
@@ -854,7 +854,7 @@ function App() {
                     </button>
                   </div>
                   <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
-                  {updates.available && <p className="status">After downloading, quit Copyrade from the tray and run the installer</p>}
+                  {updates.available && !updates.canInstall && <p className="status">After downloading, quit Copyrade from the tray and run the installer</p>}
                 </section>
               </div>
               <section className="settings-group about-copyrade" aria-labelledby="about-title">

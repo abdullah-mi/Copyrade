@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -b && vite build --configLoader native",
     "build:electron": "tsc -b tsconfig.electron.json",
-    "make:windows": "npm run build && node ../../scripts/stage-desktop.mjs && electron-forge make .forge-stage --platform win32 --arch x64",
+    "make:windows": "npm run build && node ../../scripts/stage-desktop.mjs && electron-forge package .forge-stage --platform win32 --arch x64 && node ../../scripts/build-installer.mjs",
     "lint": "eslint .",
     "start": "npm run build && electron .",
     "test": "npm run build:electron && node --test --test-isolation=none dist-electron/*.test.js"

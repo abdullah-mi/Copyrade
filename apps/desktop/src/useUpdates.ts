@@ -4,8 +4,17 @@ const preference = 'copyrade:check-updates'
 
 export function useUpdates() {
   const [automatic, setAutomatic] = useState(() => localStorage.getItem(preference) === 'true')
-  const [status, setStatus] = useState({ message: '', available: false })
+  const [status, setStatus] = useState<{ message: string; available: boolean; canInstall?: boolean }>({ message: '', available: false })
   const [checking, setChecking] = useState(false)
+
+  const [installing, setInstalling] = useState(false)
+
+  async function install() {
+    setInstalling(true)
+    const result = await window.copyrade.system.installUpdate().catch(() => 'failed')
+    if (result === 'failed') setStatus({ message: 'Update failed. Download the installer manually', available: true })
+    setInstalling(false)
+  }
 
   async function check() {
     setChecking(true)
@@ -30,5 +39,5 @@ export function useUpdates() {
     localStorage.setItem(preference, String(enabled))
     setAutomatic(enabled)
   }
-  return { automatic, setEnabled, check, checking, ...status }
+  return { automatic, setEnabled, check, checking, install, installing, ...status }
 }

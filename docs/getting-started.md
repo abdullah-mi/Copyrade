@@ -10,13 +10,20 @@ open Copyrade from Start, and choose **Register this PC**. Sign in and approve
 the PC in your browser. The installer is unsigned, so Windows may show
 a publisher warning.
 
-To update, choose **Quit Copyrade** from the tray menu and run the newer
-installer from the same Windows account. Install over the existing copy to
-keep the PC registered. In v0.2.0 or later, open **Settings → Updates → Check for updates**.
-Choose **Download update** to get the installer in your browser. In v0.2.0,
-use **View releases** and download the Setup.exe file from GitHub.
-Automatic checks run at launch and once a day while the app is open.
-You choose when to install each update.
+In **Settings ? Updates**, choose **Check for updates**. Automatic checks
+run at launch and once a day when enabled. Installation requires confirmation.
+
+- **v0.2.0 and earlier**. Download the new setup file from GitHub. When moving
+  to the new wizard, quit Copyrade from the tray and uninstall the old app
+  through Windows Settings first. Keep your Copyrade app data. Run setup as the
+  same Windows user and check your startup preference afterward.
+- **New setup wizard**. Choose an empty installation folder and optionally create
+  a desktop shortcut. Run the same version again to repair missing program files.
+  A newer installer upgrades the existing folder. To move the app, uninstall it
+  first. Quit Copyrade before running setup manually.
+- **Update and restart**. Confirm the prompt to download the installer and
+  restart Copyrade. If the update fails, use **View releases** to install manually.
+  Source builds offer a browser download instead.
 
 ### Desktop settings
 

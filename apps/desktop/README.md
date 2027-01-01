@@ -63,9 +63,10 @@ Under **Settings → Account and sign in methods**, unlinking requires
 confirmation in the browser. Signing out removes this PC from the account.
 
 **Check for updates** looks for a stable GitHub release with a Windows
-installer. Automatic checks run at startup and daily if enabled. Use
-**Download update** to get the installer in your browser. Quit Copyrade from
-the tray and run the installer. **View releases** opens the release notes.
+installer. Automatic checks run at startup and daily if enabled. Installed
+builds offer **Update and restart** after a newer installer is found with a
+GitHub SHA-256 digest and size. Source builds offer **Download update**.
+**View releases** opens the release notes.
 
 ## Privileged boundary
 
@@ -94,14 +95,14 @@ boundaries](../../docs/security.md).
 
 ## Build an internal Windows installer
 
-From the repository root on Windows, with Node.js 24 or newer:
+From the repository root on Windows, with Node.js 24+ and Inno Setup 6 (set `ISCC` to the compiler path for custom installs):
 
 ```powershell
 npm ci
 npm run make:windows
 ```
 
-The Squirrel installer is written to `out/make/squirrel.windows/x64/`. This is
+The installer is written to `out/make/windows/x64/`. This is
 an unsigned internal test build, not a public release. Forge packages a staged
 copy containing the compiled receiver, renderer, and selected icons; source,
 private notes, and development credentials are not included.
