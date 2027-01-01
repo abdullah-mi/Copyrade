@@ -9,6 +9,7 @@ type PresenceOptions = {
 export function startPresence(options: PresenceOptions) {
   let retryDelay = 1000
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let wake: (() => void) | undefined
   let stopAttempt: (() => void) | undefined
 
   async function connect() {
@@ -25,12 +26,23 @@ export function startPresence(options: PresenceOptions) {
       socket?.close()
     }
     stopAttempt = stop
+    wake = () => {
+      if (Date.now() - lastReply < 25_000) return
+      stop()
+      options.onDisconnect()
+      void connect()
+    }
 
     function retry(code?: number) {
       if (controller.signal.aborted) return
       stop()
       options.onDisconnect(code)
+      wake = undefined
       if (code === 4003) return
+      wake = () => {
+        clearTimeout(retryTimer)
+        void connect()
+      }
       retryTimer = setTimeout(connect, retryDelay)
       retryDelay = Math.min(retryDelay * 2, 30_000)
     }
@@ -81,8 +93,20 @@ export function startPresence(options: PresenceOptions) {
     }
   }
 
+  function resume() {
+    if (document.visibilityState === 'visible') wake?.()
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+  }
   void connect()
   return () => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+    }
     clearTimeout(retryTimer)
     stopAttempt?.()
   }

@@ -198,6 +198,7 @@ function App() {
   const connectionRequest = useRef<AbortController | null>(null)
   const attemptedDevice = useRef<{ id: string; offline: boolean } | null>(null)
   const autoConnectPaused = useRef(false)
+  const recovery = useRef({ attempts: 0, retryAt: 0 })
   const pasteRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -249,7 +250,7 @@ function App() {
 
   const refreshDevices = useCallback(async () => {
     const epoch = ++deviceRefreshEpoch.current
-    const response = await fetch('/api/devices')
+    const response = await fetch('/api/devices', { signal: AbortSignal.timeout(10_000) })
     if (!response.ok) throw new Error('Device list failed')
     const body = (await response.json()) as { devices: RegisteredDevice[] }
     if (epoch !== deviceRefreshEpoch.current) return
@@ -259,7 +260,7 @@ function App() {
       if (pc && !pc.online) attempted.offline = true
       if (!pc || (attempted.offline && pc.online)) {
         attemptedDevice.current = null
-        setConnectionError((error) => error === DEVICE_OFFLINE_MESSAGE ? '' : error)
+        setConnectionError('')
       }
     }
     setDevices(body.devices)
@@ -547,6 +548,8 @@ function App() {
     imageTransferSender.current = imageSender
     fileTransferSender.current = fileSender
     const unsubscribeState = connection.subscribe((state) => {
+      if (state === 'connected') recovery.current = { attempts: 0, retryAt: 0 }
+      if (state === 'failed') scheduleRecovery()
       setConnectionState(state)
       setConnectionError(connection.error ?? '')
       if (state === 'disconnected' || state === 'failed') setActiveDeviceId(null)
@@ -587,12 +590,20 @@ function App() {
     return () => clearTimeout(timer)
   }, [clipboardText, connectionState, sendText, transferStatus])
 
-  const handleConnect = useCallback(async (deviceId: string) => {
+  function scheduleRecovery() {
+    const delay = [2000, 5000, 10_000][recovery.current.attempts]
+    recovery.current.retryAt = delay ? Date.now() + delay : 0
+  }
+
+  const handleConnect = useCallback(async (deviceId: string, retry = false) => {
     if (connectionRequest.current) return
     if (connection.state !== 'disconnected' && connection.state !== 'failed') return
 
     const request = new AbortController()
     connectionRequest.current = request
+    recovery.current = { attempts: retry ? recovery.current.attempts + 1 : 0, retryAt: 0 }
+    const timeout = AbortSignal.timeout(10_000)
+    let transient = true
     autoConnectPaused.current = false
     attemptedDevice.current = { id: deviceId, offline: false }
     setIsRequestingConnection(true)
@@ -603,13 +614,14 @@ function App() {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ deviceId, senderId, senderName: senderName.trim(), platform: senderPlatform() }),
-        signal: request.signal,
+        signal: AbortSignal.any([request.signal, timeout]),
       })
       const authorization = (await ticketResponse.json()) as {
         ticket?: string
         error?: string
       }
       if (request.signal.aborted) return
+      transient = ticketResponse.status >= 500
       if (authorization.error === 'DEVICE_OFFLINE') {
         deviceRefreshEpoch.current += 1
         attemptedDevice.current = { id: deviceId, offline: true }
@@ -632,8 +644,10 @@ function App() {
       )
     } catch (error) {
       if (request.signal.aborted) return
+      if (transient) scheduleRecovery()
       setActiveDeviceId(null)
-      setConnectionError(error instanceof Error ? error.message : 'Connection failed.')
+      setConnectionError(timeout.aborted ? 'The connection request timed out' :
+        error instanceof Error ? error.message : 'Connection failed.')
     } finally {
       if (connectionRequest.current === request) {
         connectionRequest.current = null
@@ -652,7 +666,11 @@ function App() {
     }
 
     document.addEventListener('visibilitychange', refreshOnReturn)
-    return () => document.removeEventListener('visibilitychange', refreshOnReturn)
+    window.addEventListener('online', refreshOnReturn)
+    return () => {
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+      window.removeEventListener('online', refreshOnReturn)
+    }
   }, [session, authStatus, isEnrollmentPage, refreshDevices])
 
   useEffect(() => {
@@ -663,12 +681,15 @@ function App() {
     const online = devices.filter((device) => device.online)
     if (online.length !== 1) return
     const deviceId = online[0].id
+    const attempt = attemptedDevice.current
+    const retryAt = recovery.current.retryAt
+    if (attempt && (attempt.offline || attempt.id !== deviceId || !retryAt)) return
     const timer = setTimeout(() => {
-      if (document.visibilityState !== 'visible' || attemptedDevice.current ||
+      if (document.visibilityState !== 'visible' || !navigator.onLine || attemptedDevice.current !== attempt ||
           autoConnectPaused.current || transferInFlight.current || pendingImage.current ||
           (clipboardText && clipboardText !== lastSentText.current)) return
-      void handleConnect(deviceId)
-    }, 0)
+      void handleConnect(deviceId, Boolean(attempt))
+    }, attempt ? Math.max(0, retryAt - Date.now()) : 0)
     return () => clearTimeout(timer)
   }, [session, authStatus, autoConnect, devices, isEnrollmentPage, panel?.kind, connectionState,
     isRequestingConnection, clipboardText, handleConnect])

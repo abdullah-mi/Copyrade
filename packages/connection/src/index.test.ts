@@ -215,6 +215,32 @@ describe('DevelopmentConnection lifecycle', () => {
     assert.equal(peer.closed, true)
   })
 
+  it('times out a stalled authenticated receiver without blocking the next connection', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const connection = new DevelopmentConnection()
+    const start = () => connection.connectAuthenticated('desktop', 'cpy.signal.' + 'a'.repeat(32) +
+      '.' + 'b'.repeat(43), 'wss://copyrade.example/api/signal')
+    await start()
+    t.mock.timers.tick(15_000)
+    assert.equal(connection.state, 'failed')
+    assert.equal(FakeWebSocket.instances[0].closed, true)
+    await start()
+    const channel = new FakeDataChannel()
+    FakePeerConnection.instances[1].ondatachannel?.({ channel } as unknown as RTCDataChannelEvent)
+    channel.open()
+    t.mock.timers.tick(30_000)
+    assert.equal(connection.state, 'connected')
+    connection.disconnect()
+  })
+
+  it('cleans up when WebRTC creation fails', async t => {
+    t.mock.method(globalThis, 'RTCPeerConnection', () => { throw Error('Unavailable') })
+    const connection = new DevelopmentConnection()
+    await connection.connect('mobile', code, 'ws://127.0.0.1:8787/signal')
+    assert.equal(connection.state, 'failed')
+    assert.equal(FakeWebSocket.instances[0].closed, true)
+  })
+
   it('uses a short-lived ticket as a WebSocket subprotocol without a join message', async () => {
     const connection = new DevelopmentConnection()
     const ticket = `cpy.signal.${'a'.repeat(32)}.${'b'.repeat(43)}`
@@ -227,6 +253,7 @@ describe('DevelopmentConnection lifecycle', () => {
     assert.deepEqual(socket.protocols, ['copyrade-v1', ticket])
     socket.open()
     assert.deepEqual(socket.sent, [])
+    connection.disconnect()
   })
 
   it('waits for the DataChannel buffer to drain before sending another chunk', async () => {
@@ -248,6 +275,43 @@ describe('DevelopmentConnection lifecycle', () => {
 })
 
 describe('Account presence', () => {
+  it('resumes after long suspension without duplicating sockets or retrying revocation', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] })
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    Object.assign(globalThis, { document: page, window: page })
+    t.after(() => {
+      Reflect.deleteProperty(globalThis, 'document')
+      Reflect.deleteProperty(globalThis, 'window')
+    })
+    const stop = startPresence({
+      authorize: async () => ({ url: 'wss://example.test', ticket: 'ticket' }),
+      heartbeat: () => 'refresh',
+      onMessage: () => {},
+      onDisconnect: () => {},
+    })
+    const resume = () => page.dispatchEvent(new Event('visibilitychange'))
+    try {
+      await Promise.resolve()
+      const first = FakeWebSocket.instances[0]
+      first.open()
+      first.onmessage?.(new MessageEvent('message', { data: '{"type":"presence"}' }))
+      resume()
+      assert.equal(first.closed, false)
+      t.mock.timers.setTime(60_000)
+      resume()
+      page.dispatchEvent(new Event('online'))
+      await Promise.resolve()
+      assert.equal(first.closed, true)
+      assert.equal(FakeWebSocket.instances.length, 2)
+      FakeWebSocket.instances[1].onclose?.({ code: 4003 } as CloseEvent)
+      resume()
+      await Promise.resolve()
+      assert.equal(FakeWebSocket.instances.length, 2)
+    } finally {
+      stop()
+    }
+  })
+
   it('keeps a healthy receiver online and replaces a silent socket once', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] })
     const messages: unknown[] = []
