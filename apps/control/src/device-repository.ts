@@ -102,6 +102,12 @@ export class D1DeviceRepository implements DeviceRepository {
     return consumeResult.meta.changes === 1 && deviceResult.meta.changes === 1
   }
 
+  async recordActivity(id: string, timestamp: number, cutoff: number) {
+    await this.database.prepare(
+      'UPDATE device SET lastSeenAt = ? WHERE id = ? AND revokedAt IS NULL AND (lastSeenAt IS NULL OR lastSeenAt <= ?)',
+    ).bind(timestamp, id, cutoff).run()
+  }
+
   findDeviceByTokenHash(tokenHash: string): Promise<DeviceRecord | null> {
     return this.database
       .prepare('SELECT * FROM device WHERE tokenHash = ? AND revokedAt IS NULL')

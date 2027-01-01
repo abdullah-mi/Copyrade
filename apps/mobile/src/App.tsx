@@ -1242,6 +1242,13 @@ function App() {
             )}
             {panel?.kind === 'device' && managedDevice && (
               <div className="device-menu-actions">
+                {!managedDevice.online && (
+                  <p className="device-activity">
+                    {managedDevice.lastSeenAt != null
+                      ? 'Last seen around ' + new Date(managedDevice.lastSeenAt).toLocaleString()
+                      : 'Registered ' + new Date(managedDevice.createdAt).toLocaleDateString()}
+                  </p>
+                )}
                 {canDisconnectManaged ? (
                   <button type="button" className="secondary-button device-menu-action disconnect-button" onClick={() => {
                     disconnectFromDevice()

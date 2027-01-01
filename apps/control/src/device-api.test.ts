@@ -68,7 +68,8 @@ test('a device session reads its account and manages only its own registration',
   }
 
   const { device, token } = await enroll('alex', 'Alex PC')
-  const { device: otherPC } = await enroll('alex', 'Laptop')
+  const { device: otherPC } = await enroll('alex', 'Alex PC')
+  assert.notEqual(device.id, otherPC.id)
   const { device: unrelatedPC } = await enroll('casey', 'Private PC')
   const revoked: Array<{ account: string; id: string | null }> = []
   const environment = {
@@ -103,6 +104,17 @@ test('a device session reads its account and manages only its own registration',
     assert.equal((await request(sessionPath, null, { method })).status, 401)
   }
   assert.equal((await request(sessionPath + '/account', null)).status, 401)
+  let time = Date.now()
+  const activity = new DeviceEnrollmentService(new D1DeviceRepository(database), secret, () => time)
+  await activity.authenticateDevice(token)
+  const lastSeen = async () => (await activity.findOwnedDevice('alex', device.id))?.lastSeenAt
+  assert.equal(await lastSeen(), time)
+  time += 60_000
+  await activity.authenticateDevice(token)
+  assert.equal(await lastSeen(), time - 60_000)
+  time += 14 * 60_000
+  await activity.authenticateDevice(token)
+  assert.equal(await lastSeen(), time)
   const profile = await request(sessionPath + '/account', token)
   assert.equal(profile.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await profile.json(), { name: 'Alex', email: 'alex@example.test', providers: ['github'] })

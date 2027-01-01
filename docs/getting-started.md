@@ -95,7 +95,9 @@ The desktop app defaults to the hosted control plane. To enroll it:
 3. When the browser shows **PC registered**, close the tab and return to Copyrade.
    If another PC has the same name, review its registration date. You can keep
    both or remove an old offline entry once the new PC is online. Removing a
-   registration revokes that PC's access.
+   registration revokes that PC's access. Choose **Review other offline PCs**
+   if the computer was renamed. Long-press an offline PC in Devices to see its
+   approximate last activity or registration date.
 4. On the phone, open
    [the web app](https://copyrade-staging.abdullahijaz-m.workers.dev), sign
    in to the same Copyrade account, and select the online PC.

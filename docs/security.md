@@ -157,6 +157,18 @@ Security-sensitive bugs should not include tokens, account identifiers,
 clipboard contents, authorization codes, SDP, or ICE candidates in public issue
 reports. A private vulnerability-reporting channel has not yet been published.
 
+## Windows device identity
+
+Copyrade uses an account-scoped registration ID and a protected credential.
+An upgrade or reinstall that retains the Windows profile can reuse the same
+registration. If the credential is missing or revoked, a new registration
+requires browser approval. A matching name never grants access or triggers
+automatic removal. Copyrade does not need a hardware fingerprint.
+
+The backend records the latest authenticated activity for each PC at most
+once every 15 minutes. This timestamp helps identify old registrations.
+Online status comes from the live connection.
+
 ## Windows updates
 
 Only the Electron main process selects an installer. It checks the latest stable

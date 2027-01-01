@@ -39,6 +39,7 @@ export interface DeviceRepository {
   findEnrollmentByDeviceCode(deviceCodeHash: string): Promise<EnrollmentRecord | null>
   approveEnrollment(id: string, userId: string, approvedAt: number): Promise<boolean>
   consumeEnrollment(record: EnrollmentRecord, device: DeviceRecord, consumedAt: number): Promise<boolean>
+  recordActivity(id: string, timestamp: number, cutoff: number): Promise<void>
   findDeviceByTokenHash(tokenHash: string): Promise<DeviceRecord | null>
   findOwnedDevice(userId: string, deviceId: string): Promise<DeviceRecord | null>
   listDevices(userId: string): Promise<DeviceRecord[]>
@@ -261,9 +262,16 @@ export class DeviceEnrollmentService {
     if (typeof token !== 'string' || !token.startsWith('cpy_device_')) {
       return null
     }
-    return this.repository.findDeviceByTokenHash(
+    const device = await this.repository.findDeviceByTokenHash(
       await hashSecret('device-token', this.serverSecret, token),
     )
+    if (!device) return null
+    const now = this.now()
+    const cutoff = now - 15 * 60 * 1000
+    if (device.lastSeenAt === null || device.lastSeenAt <= cutoff) {
+      await this.repository.recordActivity(device.id, now, cutoff).catch(() => undefined)
+    }
+    return device
   }
 
   findOwnedDevice(userId: string, deviceId: string) {
