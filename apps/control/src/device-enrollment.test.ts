@@ -61,6 +61,11 @@ class MemoryDeviceRepository implements DeviceRepository {
     )
   }
 
+  async recordActivity(id: string, timestamp: number) {
+    const device = this.devices.find(row => row.id === id && row.revokedAt === null)
+    if (device) device.lastSeenAt = timestamp
+  }
+
   async findDeviceByTokenHash(tokenHash: string) {
     return this.devices.find(
       (device) => device.tokenHash === tokenHash && device.revokedAt === null,

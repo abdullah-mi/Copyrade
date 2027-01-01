@@ -1,5 +1,6 @@
 import { app, safeStorage, shell } from 'electron'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { RegistrationGate } from './registration-gate.js'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
@@ -122,6 +123,7 @@ async function readResponseBody(response: Response): Promise<Record<string, unkn
 export class DeviceEnrollmentManager {
   private readonly controlOrigin: string
   private pending: PendingEnrollment | null = null
+  private readonly registration = new RegistrationGate()
   private pollInFlight: Promise<DeviceEnrollmentResult> | null = null
 
   constructor() {
@@ -154,7 +156,6 @@ export class DeviceEnrollmentManager {
       encoding: 'utf8',
       mode: 0o600,
     })
-    await rm(path, { force: true })
     await rename(temporaryPath, path)
   }
 
@@ -353,7 +354,15 @@ export class DeviceEnrollmentManager {
     }
   }
 
-  async start(): Promise<DeviceEnrollmentResult> {
+  start(): Promise<DeviceEnrollmentResult> {
+    if (this.pollInFlight) return this.pollInFlight
+    if (this.pending && this.pending.expiresAt > Date.now()) {
+      return Promise.resolve({ ok: true, state: 'authorization_pending', intervalSeconds: this.pending.intervalSeconds })
+    }
+    return this.registration.start(() => this.status(false), () => this.requestApproval())
+  }
+
+  private async requestApproval(): Promise<DeviceEnrollmentResult> {
     const deviceName = hostname().slice(0, 64).trim() || 'Windows PC'
 
     try {
@@ -415,6 +424,10 @@ export class DeviceEnrollmentManager {
   }
 
   async cancel(): Promise<CancelEnrollmentResult> {
+    if (this.registration.active) {
+      const result = await this.registration.active
+      if (result.ok && result.state === 'enrolled') return result
+    }
     if (this.pollInFlight) {
       const result = await this.pollInFlight
       if (result.ok && result.state === 'enrolled') return result

@@ -536,6 +536,12 @@ button:disabled {
   height: 1rem;
 }
 
+.device-activity {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .device-menu-actions {
   display: grid;
   width: min(100%, 14.5rem);

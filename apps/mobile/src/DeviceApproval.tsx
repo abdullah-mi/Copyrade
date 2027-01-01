@@ -2,7 +2,7 @@
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
 
 type Review = { deviceName: string; approved: boolean; deviceId: string | null }
-type PC = { name: string; id: string; createdAt: number; online: boolean }
+type PC = { name: string; id: string; createdAt: number; lastSeenAt: number | null; online: boolean }
 
 async function inspect(code: string, signal?: AbortSignal): Promise<Review> {
   const response = await fetch('/api/device-enrollments?code=' + encodeURIComponent(code), {
@@ -21,6 +21,7 @@ async function listPCs(): Promise<PC[]> {
 export function DeviceApproval({ code, email }: { code: string | null; email: string }) {
   const [review, setReview] = useState<Review>()
   const [matches, setMatches] = useState<PC[]>([])
+  const [otherOffline, setOtherOffline] = useState<PC[]>([])
   const [selected, setSelected] = useState<PC>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,6 +50,8 @@ export function DeviceApproval({ code, email }: { code: string | null; email: st
         if (signal.aborted) return
         const sameName = devices.filter(pc => pc.id !== current.deviceId &&
           pc.name.trim().toLowerCase() === current.deviceName.trim().toLowerCase())
+        setOtherOffline(current.deviceId ? devices.filter(pc =>
+          !pc.online && pc.id !== current.deviceId && !sameName.includes(pc)) : [])
         setMatches(sameName)
         setReview(current)
         if (current.deviceId) history.replaceState(null, '', '/register')
@@ -102,6 +105,7 @@ export function DeviceApproval({ code, email }: { code: string | null; email: st
       const result = await fetch('/api/devices/' + encodeURIComponent(pc.id), { method: 'DELETE' })
       if (!result.ok) throw Error()
       setRemoved(true)
+      setOtherOffline(otherOffline.filter(device => device.id !== pc.id))
       setMatches(matches.filter(device => device.id !== pc.id))
     } catch {
       setError('Could not remove the old registration')
@@ -122,10 +126,17 @@ export function DeviceApproval({ code, email }: { code: string | null; email: st
             <p><strong>{review.deviceName}</strong> was added to {email}</p>
             <p>You can close this tab and return to Copyrade</p>
             {removed && <p>Old registration removed</p>}
+            {otherOffline.length > 0 && (
+              <button className="secondary-button" onClick={() => {
+                setMatches([...matches, ...otherOffline])
+                setOtherOffline([])
+              }}>Review other offline PCs</button>
+            )}
             {matches.map(pc => (
               <div className="previous-pc" key={pc.id}>
                 <strong>{pc.name}</strong>
                 <p>Also registered {new Date(pc.createdAt).toLocaleString()}</p>
+                {!pc.online && pc.lastSeenAt != null && <p>Last seen around {new Date(pc.lastSeenAt).toLocaleString()}</p>}
                 {pc.online ? <p>This PC is online</p> : selected?.id === pc.id ? (
                   <>
                     <p>Remove this older registration? It will lose access to your account.</p>
@@ -133,7 +144,7 @@ export function DeviceApproval({ code, email }: { code: string | null; email: st
                     <button className="secondary-button" disabled={busy} onClick={() => void removeOld(pc)}>Remove</button>
                   </>
                 ) : (
-                  <button className="secondary-button" onClick={() => setSelected(pc)}>Review offline PC</button>
+                  <button className="secondary-button" disabled={busy} onClick={() => setSelected(pc)}>Review offline PC</button>
                 )}
               </div>
             ))}
