@@ -59,7 +59,7 @@ are optional and off by default. With previews enabled, the copy button
 copies the full text even if the preview is shortened. The download button
 opens the Windows save dialog for the latest photo or clipboard image.
 
-Under **Settings → Account and sign in methods**, unlinking requires
+Under **Account > Sign in methods**, unlinking requires
 confirmation in the browser. Signing out removes this PC from the account.
 
 **Check for updates** looks for a stable GitHub release with a Windows

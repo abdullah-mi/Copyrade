@@ -2,31 +2,43 @@
 
 ## Windows desktop app
 
-### Install or update
+### Install and connect
 
-Download the Windows x64 Setup.exe from
-[GitHub Releases](https://github.com/abdullah-mi/Copyrade/releases). Run it,
-open Copyrade from Start, and choose **Register this PC**. Sign in and approve
-the PC in your browser. The installer is unsigned, so Windows may show
-a publisher warning.
+1. Open the [latest Windows x64 release](https://github.com/abdullah-mi/Copyrade/releases/latest).
+   Under **Assets**, download the file ending in `.Setup.exe`. The adjacent
+   `.sha256` file contains the checksum. Windows may warn about the unsigned installer.
+2. Run setup from your Windows account. Choose an empty installation folder
+   and whether to start Copyrade with Windows.
+3. Open Copyrade from Start and choose **Register this PC**. Sign in with Google
+   or GitHub, check the PC name and choose **Approve device**. When you see
+   **PC registered**, you can close the tab.
+4. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on
+   your phone with the same account. Tap your PC under **Devices**.
 
-In **Settings ? Updates**, choose **Check for updates**. With **Check for updates on startup**
-enabled, Copyrade checks once shortly after launch, including when Windows
-starts it in the tray. If offline, use the manual check later. A dot on Settings
-indicates a new release. Select **Review update** to see the version and choose
-whether to install it.
+### Send your first item
 
-- **Upgrading from v0.2.0 or earlier**. Run the new installer from the same
-  Windows account and choose **Upgrade**. Setup removes the older installation
-  before copying the new files. The original v0.3.0 installer requires manual
-  removal of the old version.
-- **New setup wizard**. Choose an empty installation folder and optionally create
-  a desktop shortcut or start Copyrade with Windows. Run the same version again to repair missing program files.
-  A newer installer upgrades the existing folder. To move the app, uninstall it
-  first. Quit Copyrade before running setup manually.
-- **Update and restart**. Confirm the prompt to download the installer and
-  restart Copyrade. If the update fails, use **View releases** to install manually.
-  Source builds offer a browser download instead.
+| On your phone | On Windows |
+| --- | --- |
+| Tap **Paste** and confirm the browser prompt, or type and pause | Press `Ctrl+V` in a text editor |
+| Copy a JPEG or PNG image and tap **Paste** | Paste into an app that accepts images, such as Paint |
+| Tap the folder beside **Paste** and select a photo file | By default, paste into a folder in File Explorer |
+
+A copied file stays available for up to an hour, until another file replaces
+it or until Copyrade quits. Use **Save as** for a permanent copy. On iPhone,
+export the original to Files first if you want to preserve the file format.
+
+### Update or repair
+
+In **Settings**, find **Updates** and choose **Check for updates**. In v0.3.1,
+choose **Update and restart** when a newer version is available. If you see
+**Review update**, open the dialog first. Installation requires confirmation.
+
+- **Manual upgrade**. Quit Copyrade from the tray and run the latest installer
+  from the same Windows account. Choose **Upgrade** to keep the installation
+  folder. For v0.2.0 or earlier, setup asks before removing the legacy app.
+- **Repair**. Run the same installer version again and choose **Repair** to
+  restore missing program files.
+- **Move the app**. Uninstall it before choosing another installation folder.
 
 ### Desktop settings
 
@@ -188,9 +200,8 @@ fresh checkout; the combined scripts do this where needed.
 
 ## Testing boundaries
 
-- The implemented transfer protocol accepts one `text/plain` payload of at
-  most 1 MiB. Image acquisition exists in the browser, but image delivery to
-  Windows is not implemented.
+- The [transfer protocol](protocol.md) supports text up to 1 MiB and
+  clipboard images or photo files up to 16 MiB each.
 - Clipboard data is encrypted in transit by WebRTC, but the staging control
   plane still handles account, device, presence, and transient signaling data.
 - Initial cross-network evidence includes a test where Tailscale was enabled

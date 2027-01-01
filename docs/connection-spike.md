@@ -62,7 +62,7 @@ app when finished.
   is configured. STUN exposes network metadata to the STUN provider.
 - DataChannel opening, not WebSocket joining, is the success criterion.
 - Text transfer is limited to one in-flight, `text/plain` payload of at most
-  1 MiB. Images, replay handling, and chunking are not implemented.
+  1 MiB. See the [transfer protocol](protocol.md) for image and file transfers.
 
 Useful test reports include the phone, browser, Windows version, general network
 type, connection state, and any sanitized error message.

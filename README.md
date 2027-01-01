@@ -7,59 +7,55 @@
 
 <p align="center">
   <a href="https://copyrade-staging.abdullahijaz-m.workers.dev"><img alt="Open the web app" src="https://img.shields.io/badge/Open-web%20app-2EA44F"></a>
-  <a href="https://github.com/abdullah-mi/Copyrade/releases/download/v0.2.0/Copyrade-0.2.0.Setup.exe"><img alt="Download Copyrade for Windows" src="https://img.shields.io/badge/Download-Windows%20x64-0078D4"></a>
+  <a href="https://github.com/abdullah-mi/Copyrade/releases/latest"><img alt="Windows x64 releases" src="https://img.shields.io/badge/Download-Windows%20x64-0078D4"></a>
   <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache%202.0-555555"></a>
 </p>
 
-<p align="center">TypeScript · React · Electron · WebRTC · Cloudflare</p>
-
-Copyrade sends text, links, and images from your phone's browser to the clipboard on your Windows PC. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev), connect to a PC registered to your account, and paste with `Ctrl+V`.
+Copy text, links, and images from your phone to Windows. Your phone only needs a browser.
 
 ## Get started
 
-1. [Download the Windows x64 installer](https://github.com/abdullah-mi/Copyrade/releases/download/v0.2.0/Copyrade-0.2.0.Setup.exe) and run it.
-2. Open Copyrade from Start and choose **Register this PC**. Sign in with Google or GitHub and approve the PC.
-3. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, sign in to the same account, and connect to your PC.
+1. On Windows, open the [latest release](https://github.com/abdullah-mi/Copyrade/releases/latest) and run the file ending in `.Setup.exe` under **Assets**. The installer is unsigned, so Windows may show a publisher warning.
+2. In Copyrade, select **Register this PC**. Sign in with Google or GitHub and choose **Approve device**.
+3. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, sign in to the same account and tap your PC.
+4. Tap **Paste** or type some text. Once delivery is confirmed, press `Ctrl+V` on Windows.
 
-The Windows installer is unsigned. Windows may show a publisher warning. [Release notes and checksum](https://github.com/abdullah-mi/Copyrade/releases/tag/v0.2.0) · [Update, uninstall, or reset](docs/getting-started.md#windows-desktop-app) · [Build from source](docs/getting-started.md#build-from-source)
+[Install, update or uninstall](docs/getting-started.md#windows-desktop-app) / [Compatibility](docs/compatibility.md) / [Build from source](docs/getting-started.md#build-from-source)
 
 ## Features
 
 | Feature | Availability |
 | --- | --- |
-| Send text, links, and JPEG or PNG images to the Windows clipboard | Available |
-| Copy or save JPEG, PNG, HEIC, and HEIF files on Windows | Available |
-| Rename a PC and see whether it is online | Available |
-| Invite an open browser to connect from your PC | Available |
-| Choose a default save folder and preview received items | Available |
-| Reconnect and receive confirmation after a clipboard write | Available |
-| Run the Windows receiver in the tray and launch it at sign-in | Available |
-| Connect automatically when one PC is online with an opt-in setting | Available |
-| Share from an iPhone Shortcut or a dedicated mobile app | Planned |
-| Sign in with email and password or pair without an account | Planned |
-| Use a local-only mode or an encrypted relay on restrictive networks | Planned |
+| Paste text, links and JPEG or PNG images into Windows apps | Available |
+| Copy JPEG, PNG, HEIC and HEIF files to File Explorer or save them to a folder | Available |
+| Connect from either device or automatically when one PC is online | Available |
+| Preview the latest transfer and copy text again | Available |
+| Run in the Windows tray and start with Windows | Available |
+| Share directly from the iPhone share menu | Planned |
+| Pair without an account | Planned |
 
-Image formats depend on the browser. iPhone Photos can supply a JPEG representation even when the original was PNG or HEIF. See [compatibility](docs/compatibility.md) for tested setups and known limitations, or [report a problem](https://github.com/abdullah-mi/Copyrade/issues/new).
+**Keeping an original photo?** Export it to Files on your iPhone, then use the folder button beside **Paste**. Choosing from Photos can turn it into a JPEG before Copyrade receives it.
 
 ## Privacy and connections
 
-Copyrade uses Cloudflare for accounts, device approval, presence, and connection setup. Clipboard content travels between your devices over an encrypted WebRTC DataChannel; Copyrade's backend does not store it or maintain clipboard history. The receiver acknowledges delivery after Windows updates its clipboard.
+Cloudflare handles accounts, device approval and connection setup. Your clipboard content travels over an encrypted WebRTC connection between devices. Copyrade's backend keeps no clipboard history.
 
-Connections can fail on restrictive networks because TURN relay fallback has not been added yet. Read more about the [architecture](docs/architecture.md) and [security boundaries](docs/security.md).
+Windows temporarily stores photo files so you can paste them in File Explorer. [How local storage works](docs/security.md#clipboard-and-electron-boundary)
+
+Restrictive networks can block a direct connection. There is no relay fallback yet. [Connection help](docs/compatibility.md#current-limitations)
 
 ## Roadmap
 
 | Milestone | Status | Scope |
 | --- | --- | --- |
-| Accounts, approved devices, and text transfer | Complete | Google/GitHub sign-in, device presence, authenticated signaling, and text delivery |
-| [Image transfer](https://github.com/abdullah-mi/Copyrade/milestone/2) | In progress | JPEG/PNG delivery works; finish cancellation and wider testing |
-| Windows desktop | Available | Windows x64 installer, tray operation and optional update checks |
-| Connection recovery | Available | Refresh device status after idle periods and retry when a PC returns |
-| More account and network options | Planned | Email/password, account-less pairing, local-only mode, and encrypted relay fallback |
-| Original photo files | Available | Copy or save the exact file supplied by the browser, up to 16 MiB |
-| Dedicated mobile app | Planned | Native sharing and broader access to original files |
+| [Device presence](https://github.com/abdullah-mi/Copyrade/milestone/1) | Complete | Account sign-in, PC registration, presence and connection requests |
+| [Image transfer](https://github.com/abdullah-mi/Copyrade/milestone/2) | Complete | JPEG and PNG clipboard delivery |
+| [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | Complete | Windows x64 installer, tray and startup support |
+| [First official release](https://github.com/abdullah-mi/Copyrade/milestone/4) | In progress | Connection recovery, upgrade testing and release documentation |
+| More ways to connect | Planned | Email and password, account-less pairing, local-only mode and encrypted relay fallback |
+| Mobile app | Planned | Native sharing and access to original files |
 
-For implementation details, see the [protocol](docs/protocol.md), [architecture decisions](docs/decisions), and [developer setup](docs/getting-started.md).
+[Architecture](docs/architecture.md) / [Transfer protocol](docs/protocol.md) / [Security and privacy](docs/security.md)
 
 ## Contributing
 
@@ -67,4 +63,4 @@ Bug reports, documentation improvements, and focused pull requests are welcome. 
 
 ## License
 
-Copyright © 2026 Abdullah Ijaz. Licensed under [Apache 2.0](LICENSE); see [NOTICE](NOTICE) for attribution.
+Copyright © 2026 Abdullah Ijaz. Licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

@@ -1,8 +1,6 @@
 # Compatibility
 
-Copyrade is designed to connect a phone browser to a Windows receiver. Support
-will expand as the desktop app is packaged and more devices and networks are
-tested.
+Use the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone and the [Windows x64 receiver](https://github.com/abdullah-mi/Copyrade/releases/latest) on your PC.
 
 ## Expected compatibility
 
@@ -10,10 +8,11 @@ tested.
 | --- | --- |
 | Text and links | UTF-8 text and URLs up to 1 MiB |
 | Phone browsers | Modern secure-context browsers with WebRTC; clipboard and paste behavior depends on the browser and operating system |
-| Windows | The Electron receiver running from source on a modern Windows PC |
+| Windows | Windows x64 installer or a receiver built from source |
 | Accounts | Google and GitHub accounts that provide a verified email address |
 | Networks | Any network that allows the devices to establish a direct WebRTC connection |
-| Images | JPEG and PNG clipboard representations can be delivered to the Windows clipboard |
+| Images | JPEG and PNG clipboard images up to 16 MiB |
+| Photo files | JPEG, PNG, HEIC and HEIF up to 16 MiB per file |
 
 ## Windows updates
 
@@ -49,9 +48,9 @@ versions, and network configurations.
 
 - Safari requires a user action and may show its native **Paste** callout before
   sharing clipboard content with the web app.
-- Backgrounding Safari can close the active connection. With **Auto-connect**
+- Backgrounding Safari can close the active connection. With **Auto connect**
   enabled and one Windows receiver online, Copyrade can retry when the page
-  becomes active again. Press **Connect** if a transfer is waiting or you
+  becomes active again. Tap the PC under **Devices** if a transfer is waiting or you
   previously chose **Disconnect**.
 - There is no TURN relay yet, so restrictive firewalls or NAT configurations
   may prevent a direct connection.
