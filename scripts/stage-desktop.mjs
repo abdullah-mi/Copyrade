@@ -1,19 +1,22 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
-import { createRequire } from 'node:module'
+import { findPackageJSON } from 'node:module'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const desktop = join(root, 'apps', 'desktop')
 const stage = join(desktop, '.forge-stage')
 const packageJson = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'))
-const desktopRequire = createRequire(join(desktop, 'package.json'))
-const electronPackage = JSON.parse(await readFile(desktopRequire.resolve('electron/package.json'), 'utf8'))
-const reactPackage = JSON.parse(await readFile(desktopRequire.resolve('react/package.json'), 'utf8'))
-const reactDomPackage = JSON.parse(await readFile(desktopRequire.resolve('react-dom/package.json'), 'utf8'))
 
-if (reactPackage.version !== reactDomPackage.version) {
-  throw new Error(`React ${reactPackage.version} does not match React DOM ${reactDomPackage.version}`)
+async function installedVersion(name) {
+  const path = findPackageJSON(name, join(desktop, 'package.json'))
+  return JSON.parse(await readFile(path, 'utf8')).version
+}
+
+const reactVersion = await installedVersion('react')
+const reactDomVersion = await installedVersion('react-dom')
+if (reactVersion !== reactDomVersion) {
+  throw new Error('React and React DOM versions must match')
 }
 
 await rm(stage, { recursive: true, force: true })
@@ -36,9 +39,9 @@ await writeFile(join(stage, 'package.json'), JSON.stringify({
   license: 'Apache-2.0',
   main: 'dist-electron/main.js',
   devDependencies: {
-    electron: electronPackage.version,
-    '@electron-forge/cli': '8.0.1',
-    '@electron-forge/maker-squirrel': '8.0.1',
+    electron: await installedVersion('electron'),
+    '@electron-forge/cli': await installedVersion('@electron-forge/cli'),
+    '@electron-forge/maker-squirrel': await installedVersion('@electron-forge/maker-squirrel'),
   },
   config: { forge: 'forge.config.cjs' },
 }, null, 2) + '\n')

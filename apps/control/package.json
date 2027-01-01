@@ -15,7 +15,7 @@
     "test": "npm run build && node --test --test-isolation=none dist/*.test.js"
   },
   "dependencies": {
-    "better-auth": "1.7.6"
+    "better-auth": "1.7.32"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260929.1",
@@ -25,7 +25,7 @@
     "globals": "^17.11.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.67.0",
-    "undici": "7.29.1",
-    "wrangler": "4.143.0"
+    "undici": "7.30.5",
+    "wrangler": "4.177.0"
   }
 }

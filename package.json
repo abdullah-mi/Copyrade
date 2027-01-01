@@ -26,6 +26,13 @@
     "concurrently": "^10.0.5"
   },
   "overrides": {
-    "undici": "7.29.1"
+    "miniflare": {
+      "ws": "8.23.4"
+    },
+    "minimatch@10": "11.0.33",
+    "glob@14": "15.0.21",
+    "node-gyp@12": {
+      "tar": "8.2.4"
+    }
   }
 }
