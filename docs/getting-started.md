@@ -10,8 +10,10 @@ open Copyrade from Start, and choose **Register this PC**. Sign in and approve
 the PC in your browser. The installer is unsigned, so Windows may show
 a publisher warning.
 
-In **Settings ? Updates**, choose **Check for updates**. Automatic checks
-run at launch and once a day when enabled. Installation requires confirmation.
+In **Settings ? Updates**, choose **Check for updates**. When enabled, automatic checks run shortly after launch. If Copyrade stays open,
+it checks again on focus or network recovery after 24 hours. A dot on Settings
+indicates a new release. Select **Review update** to see the version and choose
+whether to install it.
 
 - **Upgrading from v0.2.0 or earlier**. Run the new installer from the same
   Windows account and choose **Upgrade**. Setup removes the older installation
