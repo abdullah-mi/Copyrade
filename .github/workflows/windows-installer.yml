@@ -62,7 +62,7 @@ jobs:
           "$hash  $fileName" | Set-Content -LiteralPath "$installer.sha256" -Encoding ascii
           "version=$version" >> $env:GITHUB_OUTPUT
           "path=$installer" >> $env:GITHUB_OUTPUT
-      - name: Test custom installation, repair and removal
+      - name: Test custom installation, repair, upgrade and removal
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'Copyrade test'
           $installer = '${{ steps.installer.outputs.path }}'
@@ -77,6 +77,14 @@ jobs:
           Remove-Item -LiteralPath $app
           Invoke-SetupTest $installer $flags
           if (!(Test-Path $app)) { throw 'Repair failed' }
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler /DVersionNumber=999.99.99 apps/desktop/installer/copyrade.iss
+          if ($LASTEXITCODE) { throw 'Upgrade fixture failed to compile' }
+          Invoke-SetupTest 'out/make/windows/x64/Copyrade-999.99.99.Setup.exe' $flags
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1'
+          if ((Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Upgrade failed' }
+          $older = Start-Process -FilePath $installer -ArgumentList $flags -Wait -PassThru
+          if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Downgrade allowed' }
           Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
           if (Test-Path $app) { throw 'Uninstall failed' }
       - name: Upload Windows installer

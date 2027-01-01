@@ -32,11 +32,10 @@ project's recommended packaging path. The first packaging gate may produce an
 unpacked or ZIP test build; the public alpha requires an installer, application
 metadata, user-supplied artwork, code signing, and a clean-machine test.
 
-Squirrel.Windows is the leading installer target for the first per-user alpha
-because it supports a straightforward user-scoped install and future update
-flow. This choice must be validated in the packaging milestone before it is
-treated as final. MSI or machine-wide installation is deferred until there is
-an enterprise requirement.
+Squirrel.Windows shipped through v0.2.0. Subsequent builds use Inno Setup
+for per-user folder selection, repair and in-place upgrades. The first switch
+requires uninstalling the legacy package to avoid duplicate uninstall entries.
+Copyrade keeps the same per-user data directory.
 
 A portable build is optional future work. Portable execution must still use
 the operating system's per-user application-data directory by default. It must

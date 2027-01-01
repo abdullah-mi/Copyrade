@@ -1,3 +1,5 @@
+import { validAsset } from './installer.js'
+
 function parts(version: string) {
   if (!/^v?\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version)) return null
   return version.replace(/^v/, '').split('.').map(Number)
@@ -21,12 +23,14 @@ export async function checkWindowsRelease(current: string, request = fetch) {
   })
   if (response.status === 404) return 'No stable release found'
   if (!response.ok) throw new Error('Could not check releases')
-  const release = await response.json() as { tag_name: string; assets: { name: string }[] }
+  const release = await response.json() as { tag_name: string; assets: { name: string; digest?: string; size?: number }[] }
   if (!newerRelease(current, release.tag_name)) return 'Copyrade is up to date'
   const version = release.tag_name.replace(/^v/, '')
   const name = 'Copyrade-' + version + '.Setup.exe'
-  if (!release.assets.some(asset => asset.name === name)) return 'Windows installer not available yet'
+  const asset = release.assets.find(asset => asset.name === name)
+  if (!asset) return 'Windows installer not available yet'
   return {
+    ...(validAsset(asset) ? { digest: asset.digest, size: asset.size } : {}),
     message: 'Copyrade v' + version + ' is available',
     path: '/releases/download/' + release.tag_name + '/' + name,
   }

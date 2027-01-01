@@ -156,3 +156,12 @@ Larger files and PDF support will need separate storage quotas and cleanup.
 Security-sensitive bugs should not include tokens, account identifiers,
 clipboard contents, authorization codes, SDP, or ICE candidates in public issue
 reports. A private vulnerability-reporting channel has not yet been published.
+
+## Windows updates
+
+Only the Electron main process selects an installer. It checks the latest stable
+release in the Copyrade GitHub repository, matches the versioned asset name,
+and checks the download size and SHA-256 digest before launching setup.
+The installer is unsigned. GitHub hosts both the executable and its digest,
+so verification detects download corruption but cannot protect against a
+compromised release account. Automatic checks never authorize installation.

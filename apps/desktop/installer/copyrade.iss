@@ -70,9 +70,27 @@ begin
     end;
     if Current = Target then Action := 'Repair Copyrade ' + ExistingVersion
     else Action := 'Upgrade Copyrade from ' + ExistingVersion + ' to {#VersionNumber}';
-    if SuppressibleMsgBox(Action + ' in ' + ExistingDir + '?', mbConfirmation, MB_YESNO, IDYES) <> IDYES then Exit;
+    if not RestartRequested and (SuppressibleMsgBox(Action + ' in ' + ExistingDir + '?', mbConfirmation, MB_YESNO, IDYES) <> IDYES) then Exit;
   end;
   Result := True;
+end;
+
+function DirIsEmpty(Path: String): Boolean;
+var
+  Entry: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Path) + '*', Entry) then
+  begin
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then
+      begin
+        Result := False;
+        Break;
+      end;
+    until not FindNext(Entry);
+    FindClose(Entry);
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

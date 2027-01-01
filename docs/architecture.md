@@ -168,7 +168,8 @@ online/offline transition. An opt-in Windows login setting registers either the
 installed executable or, during development, Electron plus the current app
 path. Automatic starts use a dedicated argument and keep the window hidden in
 the notification area. The unsigned Windows installer is available on GitHub Releases.
-Copyrade can check for releases. Users install updates manually.
+New wizard installs can download a verified installer after confirmation
+and restart through Inno Setup. The v0.2.0 release requires manual migration.
 
 ### Original files
 
