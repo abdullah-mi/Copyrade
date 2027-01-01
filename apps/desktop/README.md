@@ -63,7 +63,7 @@ Under **Settings → Account and sign in methods**, unlinking requires
 confirmation in the browser. Signing out removes this PC from the account.
 
 **Check for updates** looks for a stable GitHub release with a Windows
-installer. Automatic checks run at startup and daily if enabled. Installed
+installer. Optional automatic checks run once per launch, including when Copyrade starts with Windows. Installed
 builds offer **Update and restart** after a newer installer is found with a
 GitHub SHA-256 digest and size. Source builds offer **Download update**.
 **View releases** opens the release notes.

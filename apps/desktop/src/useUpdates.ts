@@ -1,43 +1,57 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 
 const preference = 'copyrade:check-updates'
+type Result = Awaited<ReturnType<Window['copyrade']['system']['checkUpdates']>>
 
 export function useUpdates() {
   const [automatic, setAutomatic] = useState(() => localStorage.getItem(preference) === 'true')
-  const [status, setStatus] = useState<{ message: string; available: boolean; canInstall?: boolean }>({ message: '', available: false })
+  const [status, setStatus] = useState<Result>({ message: '', available: false })
   const [checking, setChecking] = useState(false)
-
   const [installing, setInstalling] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const startupTimer = useRef<number | undefined>(undefined)
+  const pending = useRef(false)
+
+  async function check() {
+    if (pending.current) return
+    pending.current = true
+    window.clearTimeout(startupTimer.current)
+    setChecking(true)
+    try {
+      setStatus(await window.copyrade.system.checkUpdates())
+    } catch {
+      setStatus({ message: 'Could not check for updates', available: false })
+    } finally {
+      pending.current = false
+      setChecking(false)
+    }
+  }
+
+  useEffect(() => {
+    if (localStorage.getItem(preference) !== 'true') return
+    startupTimer.current = window.setTimeout(() => {
+      if (navigator.onLine) void check()
+    }, 5000)
+    return () => window.clearTimeout(startupTimer.current)
+  }, [])
+
+  function open() {
+    setVisible(true)
+    if (!status.available) void check()
+  }
 
   async function install() {
     setInstalling(true)
     const result = await window.copyrade.system.installUpdate().catch(() => 'failed')
-    if (result === 'failed') setStatus({ message: 'Update failed. Download the installer manually', available: true })
-    setInstalling(false)
+    if (result === 'failed') setStatus({ message: 'Could not install the update', available: true })
+    if (result !== 'started') setInstalling(false)
   }
-
-  async function check() {
-    setChecking(true)
-    const result = await window.copyrade.system.checkUpdates().catch(() => ({
-      message: 'Could not check for updates', available: false,
-    }))
-    setStatus(result)
-    setChecking(false)
-  }
-
-  useEffect(() => {
-    if (!automatic) return
-    const timer = window.setTimeout(() => void check(), 500)
-    const daily = window.setInterval(() => void check(), 86_400_000)
-    return () => {
-      clearTimeout(timer)
-      clearInterval(daily)
-    }
-  }, [automatic])
 
   function setEnabled(enabled: boolean) {
     localStorage.setItem(preference, String(enabled))
+    if (!enabled) window.clearTimeout(startupTimer.current)
     setAutomatic(enabled)
   }
-  return { automatic, setEnabled, check, checking, install, installing, ...status }
+
+  return { automatic, setEnabled, open, close: () => setVisible(false), visible, checking, install, installing, ...status }
 }

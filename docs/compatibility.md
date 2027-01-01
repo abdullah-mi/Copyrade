@@ -15,6 +15,12 @@ tested.
 | Networks | Any network that allows the devices to establish a direct WebRTC connection |
 | Images | JPEG and PNG clipboard representations can be delivered to the Windows clipboard |
 
+## Windows updates
+
+Updating from v0.3.0 to v0.3.1 through **Update and restart** preserved the
+account and PC registration without creating a duplicate. The next update
+check reported that Copyrade was up to date.
+
 ## Confirmed setup
 
 The complete authenticated text flow has been tested with an iPhone 13 Pro

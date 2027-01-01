@@ -801,3 +801,25 @@ input:focus-visible {
 .copyright {
   margin-top: 0.65rem;
 }
+
+.desktop-dialog.update-dialog {
+  width: min(90vw, 25rem);
+  padding: 1.5rem;
+}
+
+.update-dialog .copyrade-mark {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-bottom: 1rem;
+}
+
+.update-dialog h3 { margin: 0; font-size: 1.18rem; }
+.update-dialog .muted { margin: 0.45rem 0 0; line-height: 1.45; }
+.update-dialog progress {
+  width: 100%;
+  height: 0.35rem;
+  margin-top: 1rem;
+  accent-color: var(--checkbox-selected);
+}
+
+.desktop-settings-group .update-trigger { min-width: 12rem; }
