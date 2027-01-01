@@ -150,7 +150,7 @@ retained only for isolated protocol development. It is not the staging
 architecture described above. See the
 [development connection record](connection-spike.md).
 
-## Planned evolution
+## Transfers and desktop operation
 
 ### Image clipboard transfer
 
@@ -161,20 +161,21 @@ have reached the Windows clipboard; broader device testing remains in progress.
 
 ### Desktop lifecycle and distribution
 
-The source-run receiver stays online when its window closes, restores from a
+The Windows receiver stays online when its window closes, restores from a
 Windows tray icon, provides an explicit quit action, and preserves its
 single-instance behavior. The window and tray use dedicated Copyrade icon
 assets generated from the transparent mark artwork.
 
-The primary distribution target remains an installed, per-user Windows
-application packaged with Electron Forge. The current receiver resets stale
+Electron Forge packages the Windows app and Inno Setup installs it for the
+current user. The current receiver resets stale
 presence, signaling, and peer state after suspend/resume or a network
 online/offline transition. An opt-in Windows login setting registers either the
 installed executable or, during development, Electron plus the current app
 path. Automatic starts use a dedicated argument and keep the window hidden in
 the notification area. The unsigned Windows installer is available on GitHub Releases.
-New wizard installs can download a verified installer after confirmation
-and restart through Inno Setup. The new wizard handles legacy Squirrel removal during an interactive upgrade.
+Installed builds can download an update after confirmation, verify its size
+and SHA-256 digest, then restart through Inno Setup. Interactive upgrades
+can remove an older Squirrel installation.
 
 ### Original files
 

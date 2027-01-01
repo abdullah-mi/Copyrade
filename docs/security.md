@@ -158,7 +158,7 @@ Larger files and PDF support will need separate storage quotas and cleanup.
   assets, and may suspend or close the WebRTC connection in the background.
 - The local room-code connection is unauthenticated. Its public HTTPS tunnel and
   shared code are development tools, not durable device authorization.
-- There is no signed installer or production release. Running from source
+- The Windows installer is unsigned. Running from source
   inherits the security of the local Node/npm environment and installed
   dependencies.
 - Revoking a device stops future authorized connections; it cannot erase

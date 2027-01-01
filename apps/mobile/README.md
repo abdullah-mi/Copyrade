@@ -1,23 +1,20 @@
 # Copyrade mobile web client
 
-This React/Vite app is Copyrade's phone-facing sender and browser account UI. In
-the hosted staging flow it provides Google/GitHub sign-in, device enrollment
-approval, registered-device status, authenticated WebRTC connection requests,
-and text delivery to Windows.
+This React/Vite app is Copyrade's phone-facing sender and browser account UI. The hosted app
+supports Google and GitHub sign-in, PC approval, device management and
+authenticated WebRTC transfers.
 
-## Current clipboard behavior
+## Sending to Windows
 
-- A user-initiated **Paste** action distinguishes text, URLs, and decodable
-  image representations.
-- Clipboard text sends automatically after a connection is established. Manual
-  edits send after a short idle delay or when the field loses focus.
-- The sender reports success only after the Windows native clipboard write ACK.
-- Images up to 16 MiB can be inspected in memory for type, dimensions, and size,
-  with an explicit image-picker fallback. Image delivery is not implemented.
-- Clipboard contents and acquired image bytes are not logged or persisted.
-
-iPhone Safari may show its native Paste callout and may expose Photos content as
-a transcoded JPEG even when the original asset used another format.
+- **Paste** reads text, links or a JPEG or PNG image. Safari may ask you to
+  confirm the paste. Some sites supply only a URL.
+- While connected, typing sends text after a short pause or when you leave
+  the field. A pending draft requires a manual connection.
+- **Send photo file** (the folder button) sends the file supplied by the
+  browser. Use Files on iPhone to avoid conversion by Photos.
+- Text is limited to 1 MiB. Images and photo files are limited to 16 MiB each.
+  The receiver confirms delivery after writing to the clipboard or saving
+  the file. See the [transfer protocol](../../docs/protocol.md).
 
 ## Run locally
 
