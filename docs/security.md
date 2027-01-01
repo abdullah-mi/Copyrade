@@ -21,7 +21,18 @@ Transient SDP and ICE messages pass through an account-scoped Durable Object to
 establish WebRTC, but are not persisted by the application. The codebase does
 not implement clipboard-content analytics or logging.
 
+The Worker disables automatic invocation logs and redacts query strings from
+request URLs in Workers Logs and traces. Errors and explicit log messages can
+still be recorded. Query redaction does not sanitize custom messages.
+
 ## Implemented controls
+
+### Web app and sign-in
+
+The web app blocks embedding in frames and loads scripts from its own origin.
+Pages and authentication redirects omit the referrer so enrollment and OAuth
+URLs stay out of subsequent Referer headers. Authentication responses use
+`Cache-Control: no-store` to keep session data out of HTTP caches.
 
 ### Identity and sessions
 
