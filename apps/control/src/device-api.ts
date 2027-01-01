@@ -224,7 +224,7 @@ export async function routeDeviceApiRequest(
   if (!userId) return errorResponse('UNAUTHORIZED', 401)
 
   if (url.pathname === '/api/device-enrollments' && request.method === 'GET') {
-    const result = await service.inspect(url.searchParams.get('code') ?? '')
+    const result = await service.inspect(url.searchParams.get('code') ?? '', userId)
     return result.ok ? jsonResponse(result) : errorResponse(result.error, 404)
   }
 

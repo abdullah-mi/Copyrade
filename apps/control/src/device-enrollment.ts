@@ -156,14 +156,14 @@ export class DeviceEnrollmentService {
     }
   }
 
-  async inspect(userCodeValue: string) {
+  async inspect(userCodeValue: string, userId?: string) {
     const userCode = normalizeUserCode(userCodeValue)
     if (!userCode) return { ok: false as const, error: 'INVALID_CODE' as const }
 
     const record = await this.repository.findEnrollmentByUserCode(
       await hashSecret('user-code', this.serverSecret, userCode),
     )
-    if (!record || record.expiresAt <= this.now() || record.consumedAt !== null) {
+    if (!record || record.expiresAt <= this.now() || (record.userId !== null && record.userId !== userId)) {
       return { ok: false as const, error: 'INVALID_CODE' as const }
     }
 
@@ -175,6 +175,7 @@ export class DeviceEnrollmentService {
         platform: record.platform,
         expiresAt: record.expiresAt,
         approved: record.approvedAt !== null,
+        deviceId: record.deviceId,
       },
     }
   }

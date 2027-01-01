@@ -89,7 +89,10 @@ The desktop app defaults to the hosted control plane. To enroll it:
 1. In Copyrade, select **Register this PC** on **Receive**. The app uses the Windows
    computer name.
 2. In the browser, sign in if prompted and select **Approve device**.
-3. Wait for Electron to show that the PC is registered and online.
+3. When the browser shows **PC registered**, close the tab and return to Copyrade.
+   If another PC has the same name, review its registration date. You can keep
+   both or remove an old offline entry once the new PC is online. Removing a
+   registration revokes that PC's access.
 4. On the phone, open
    [the web app](https://copyrade-staging.abdullahijaz-m.workers.dev), sign
    in to the same Copyrade account, and select the online PC.

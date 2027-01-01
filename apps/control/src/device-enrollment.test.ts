@@ -139,6 +139,10 @@ describe('device enrollment', () => {
     if (!exchanged.ok) return
     assert.match(exchanged.token, /^cpy_device_/)
     assert.equal(exchanged.device.name, 'Home PC')
+    const review = await service.inspect(started.userCode, 'user-1')
+    assert.equal(review.enrollment?.deviceId, exchanged.device.id)
+    assert.equal((await service.inspect(started.userCode, 'user-2')).ok, false)
+    assert.equal((await service.inspect(started.userCode)).ok, false)
     assert.equal(
       (await service.authenticateDevice(exchanged.token))?.id,
       exchanged.device.id,
