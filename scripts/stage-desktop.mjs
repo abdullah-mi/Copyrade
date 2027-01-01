@@ -41,7 +41,6 @@ await writeFile(join(stage, 'package.json'), JSON.stringify({
   devDependencies: {
     electron: await installedVersion('electron'),
     '@electron-forge/cli': await installedVersion('@electron-forge/cli'),
-    '@electron-forge/maker-squirrel': await installedVersion('@electron-forge/maker-squirrel'),
   },
   config: { forge: 'forge.config.cjs' },
 }, null, 2) + '\n')
@@ -58,15 +57,7 @@ module.exports = {
     ignore: [/^\\/forge\\.config\\.cjs$/],
     download: { cacheRoot: path.resolve(__dirname, '..', '..', '..', '.cache', 'electron') },
   },
-  makers: [{
-    name: path.resolve(__dirname, '..', '..', '..', 'node_modules', '@electron-forge', 'maker-squirrel', 'dist', 'MakerSquirrel.js'),
-    config: {
-      name: 'Copyrade',
-      setupIcon: path.join(__dirname, 'assets', 'copyrade.ico'),
-      loadingGif: path.resolve(__dirname, '..', 'installer', 'loading.gif'),
-      iconUrl: 'https://raw.githubusercontent.com/abdullah-mi/Copyrade/cedab11a31eb4d163ecb1a0faf719909c9faf7fe/apps/desktop/assets/copyrade.ico',
-    },
-  }],
+  makers: [],
 }\n`)
 
 console.log(`Staged Copyrade ${packageJson.version} at ${stage}`)
