@@ -23,6 +23,7 @@ import { AccountDetails } from './AccountDetails'
 import { DeliveryTime } from '../../../ui/DeliveryTime'
 import { DeviceTile } from './DeviceTile'
 import { AppearanceSetting } from '../../../ui/AppearanceSetting'
+import { DeviceApproval } from './DeviceApproval'
 import { CopyradeWordmark } from '../../../ui/CopyradeWordmark'
 import { RefreshDevicesButton } from '../../../ui/RefreshDevicesButton'
 import { InterfaceIcon } from '../../../ui/InterfaceIcon'
@@ -64,13 +65,7 @@ type RegisteredDevice = {
   lastSeenAt: number | null
   online: boolean
 }
-type EnrollmentReview = {
-  userCode: string
-  deviceName: string
-  platform: 'windows'
-  expiresAt: number
-  approved: boolean
-}
+
 
 function getAuthCallbackMessage(): string {
   const error = new URL(location.href).searchParams.get('error')
@@ -160,8 +155,8 @@ function App() {
   const [devices, setDevices] = useState<RegisteredDevice[]>([])
   const deviceRefreshEpoch = useRef(0)
   const [deviceMessage, setDeviceMessage] = useState('')
-  const [enrollmentReview, setEnrollmentReview] = useState<EnrollmentReview | null>(null)
-  const [enrollmentMessage, setEnrollmentMessage] = useState('')
+  const [enrollmentCode] = useState(() => new URLSearchParams(location.search).get('enroll'))
+  const isEnrollmentPage = enrollmentCode !== null || location.pathname === '/register'
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
   const [isRequestingConnection, setIsRequestingConnection] = useState(false)
   const [autoConnect, setAutoConnect] = useState(() => {
@@ -382,16 +377,16 @@ function App() {
   useEffect(() => {
     if (sessionCheck !== 'ready') return
 
-    const destination = session ? '/app' : '/login'
+    const destination = isEnrollmentPage ? '/register' : session ? '/app' : '/login'
     if (location.pathname !== destination) {
       const url = new URL(location.href)
       url.pathname = destination
       history.replaceState(history.state, '', url)
     }
-  }, [sessionCheck, session])
+  }, [sessionCheck, session, isEnrollmentPage])
 
   useEffect(() => {
-    if (!session) return
+    if (!session || isEnrollmentPage) return
     let disposed = false
 
     const initialDeviceRefresh = setTimeout(() => {
@@ -400,28 +395,13 @@ function App() {
       })
     }, 0)
 
-    const enrollmentCode = new URL(location.href).searchParams.get('enroll')
-    if (enrollmentCode) {
-      void fetch(`/api/device-enrollments?code=${encodeURIComponent(enrollmentCode)}`)
-        .then(async (response) => {
-          if (!response.ok) throw new Error('Enrollment lookup failed')
-          const body = (await response.json()) as { enrollment: EnrollmentReview }
-          if (!disposed) setEnrollmentReview(body.enrollment)
-        })
-        .catch(() => {
-          if (!disposed) {
-            setEnrollmentMessage('This device enrollment code is invalid or expired.')
-          }
-        })
-    }
 
     return () => {
       disposed = true
       clearTimeout(initialDeviceRefresh)
     }
-  }, [session, refreshDevices])
+  }, [session, refreshDevices, isEnrollmentPage])
 
-  const isEnrollmentPage = Boolean(enrollmentReview) || new URLSearchParams(location.search).has('enroll')
   const receiveInvitation = useEffectEvent((deviceId: string, expiresAt: number, decline: () => void) => {
     if (panel || !session || authStatus !== 'idle' || isEnrollmentPage || connectionRequest.current ||
         document.visibilityState !== 'visible' || expiresAt <= Date.now() ||
@@ -447,7 +427,7 @@ function App() {
   })
 
   useEffect(() => {
-    if (!session) return
+    if (!session || isEnrollmentPage) return
     let sharePresence = false
     return startPresence({
       async authorize(signal) {
@@ -477,7 +457,7 @@ function App() {
         void refreshDevices().catch(() => undefined)
       },
     })
-  }, [session, refreshDevices, senderId])
+  }, [session, refreshDevices, senderId, isEnrollmentPage])
 
   useEffect(() => {
     function recordDelivery(label = 'Sent') {
@@ -932,13 +912,12 @@ function App() {
     setAuthMessage('')
 
     try {
-      const enrollmentCode = new URL(location.href).searchParams.get('enroll')
       const params = new URL(location.href).searchParams
       const unlink = params.get('unlink')
       const accountPath = '/app?panel=account' + (unlink === 'google' || unlink === 'github' ? '&unlink=' + unlink
         : params.get('edit') === 'name' ? '&edit=name' : '')
       const callbackURL = enrollmentCode
-        ? `/app?enroll=${encodeURIComponent(enrollmentCode)}`
+        ? `/register?enroll=${encodeURIComponent(enrollmentCode)}`
         : panel?.kind === 'account' ? accountPath : '/app'
       const result = await authClient.signIn.social({
         provider,
@@ -988,27 +967,6 @@ function App() {
     }
   }
 
-  async function handleApproveEnrollment() {
-    if (!enrollmentReview) return
-    setEnrollmentMessage('Approving this device...')
-    try {
-      const response = await fetch('/api/device-enrollments/approve', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ userCode: enrollmentReview.userCode }),
-      })
-      if (!response.ok) throw new Error('Approval failed')
-      setEnrollmentReview({ ...enrollmentReview, approved: true })
-      setEnrollmentMessage(
-        `${enrollmentReview.deviceName} is approved. Return to the Windows app to finish.`,
-      )
-      const url = new URL(location.href)
-      url.searchParams.delete('enroll')
-      history.replaceState(history.state, '', url)
-    } catch {
-      setEnrollmentMessage('This device could not be approved. The code may have expired.')
-    }
-  }
 
   function openDeviceRename(device: RegisteredDevice) {
     setDeviceNameDraft(device.name)
@@ -1103,6 +1061,7 @@ function App() {
       <main className="sign-in-shell" aria-labelledby="page-title">
         <section className="sign-in-content">
           <CopyradeWordmark />
+          {isEnrollmentPage && <p>Sign in to register your Windows PC</p>}
           <div className="sign-in-actions">
             <button
               type="button"
@@ -1130,6 +1089,10 @@ function App() {
         </section>
       </main>
     )
+  }
+
+  if (isEnrollmentPage) {
+    return <DeviceApproval code={enrollmentCode} email={session.user.email} />
   }
 
   const isConnecting = isRequestingConnection ||
@@ -1333,25 +1296,6 @@ function App() {
         </dialog>
 
         <div className="transfer-body" inert={Boolean(headerPanel)}>
-          {enrollmentReview && (
-            <section className="account" aria-labelledby="enrollment-title">
-              <h2 id="enrollment-title">Register Windows device</h2>
-              {!enrollmentReview.approved && (
-                <p>
-                  Add <strong>{enrollmentReview.deviceName}</strong> to your account?
-                </p>
-              )}
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => void handleApproveEnrollment()}
-                disabled={enrollmentReview.approved}
-              >
-                {enrollmentReview.approved ? 'Device approved' : 'Approve device'}
-              </button>
-            </section>
-          )}
-          {enrollmentMessage && <p role="status">{statusCopy(enrollmentMessage)}</p>}
 
           <section className="devices" aria-labelledby="devices-title">
             <div className="devices-heading">
