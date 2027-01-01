@@ -97,7 +97,7 @@ jobs:
           if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Downgrade allowed' }
           Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
           if (Test-Path $app) { throw 'Uninstall failed' }
-          if (Get-ItemPropertyValue $startupKey Copyrade -ErrorAction SilentlyContinue) { throw 'Startup entry left behind' }
+          if ((Get-Item -LiteralPath $startupKey).GetValueNames() -contains 'Copyrade') { throw 'Startup entry left behind' }
       - name: Upload Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

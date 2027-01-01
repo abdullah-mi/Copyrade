@@ -169,7 +169,7 @@ installed executable or, during development, Electron plus the current app
 path. Automatic starts use a dedicated argument and keep the window hidden in
 the notification area. The unsigned Windows installer is available on GitHub Releases.
 New wizard installs can download a verified installer after confirmation
-and restart through Inno Setup. The v0.2.0 release requires manual migration.
+and restart through Inno Setup. The new wizard handles legacy Squirrel removal during an interactive upgrade.
 
 ### Original files
 
