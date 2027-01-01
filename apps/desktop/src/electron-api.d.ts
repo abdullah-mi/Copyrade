@@ -39,8 +39,8 @@ interface CopyradeDesktopApi {
   }
   system: {
     setWindowAppearance(appearance: 'light' | 'dark'): Promise<void>
-    checkUpdates(): Promise<string>
-    openLink(link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<boolean>
+    checkUpdates(): Promise<{ message: string; available: boolean }>
+    openLink(link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'installer' | 'releases' | 'privacy'): Promise<boolean>
     getLoginItemStatus(): Promise<LoginItemStatus>
     setLoginItem(enabled: boolean): Promise<LoginItemStatus>
     onPowerEvent(listener: (event: 'suspend' | 'resume') => void): () => void

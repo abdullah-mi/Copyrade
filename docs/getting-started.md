@@ -13,7 +13,8 @@ a publisher warning.
 To update, choose **Quit Copyrade** from the tray menu and run the newer
 installer from the same Windows account. Install over the existing copy to
 keep the PC registered. In v0.2.0 or later, open **Settings → Updates → Check for updates**.
-**View releases** opens GitHub, where you can download the installer.
+Choose **Download update** to get the installer in your browser. In v0.2.0,
+use **View releases** and download the Setup.exe file from GitHub.
 Automatic checks run at launch and once a day while the app is open.
 You choose when to install each update.
 

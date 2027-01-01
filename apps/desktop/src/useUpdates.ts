@@ -4,13 +4,15 @@ const preference = 'copyrade:check-updates'
 
 export function useUpdates() {
   const [automatic, setAutomatic] = useState(() => localStorage.getItem(preference) === 'true')
-  const [message, setMessage] = useState('')
+  const [status, setStatus] = useState({ message: '', available: false })
   const [checking, setChecking] = useState(false)
 
   async function check() {
     setChecking(true)
-    const result = await window.copyrade.system.checkUpdates().catch(() => 'Could not check for updates')
-    setMessage(result)
+    const result = await window.copyrade.system.checkUpdates().catch(() => ({
+      message: 'Could not check for updates', available: false,
+    }))
+    setStatus(result)
     setChecking(false)
   }
 
@@ -28,5 +30,5 @@ export function useUpdates() {
     localStorage.setItem(preference, String(enabled))
     setAutomatic(enabled)
   }
-  return { automatic, setEnabled, check, checking, message }
+  return { automatic, setEnabled, check, checking, ...status }
 }

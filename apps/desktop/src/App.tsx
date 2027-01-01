@@ -628,7 +628,7 @@ function App() {
                   title={sidebarOpen ? undefined : label} aria-current={id === page ? 'page' : undefined}
                   onPointerDown={animateNavigationPress} onClick={() => navigate(id)}>
                   <InterfaceIcon name={icon} />
-                  {id === 'settings' && updates.message.startsWith('Update available') &&
+                  {id === 'settings' && updates.available &&
                     <span className="update-dot" title={updates.message} />}
                   <span className="navigation-label">{label}</span>
                   <span className="navigation-press" aria-hidden="true" />
@@ -843,11 +843,18 @@ function App() {
                       onClick={() => void updates.check()}>
                       <InterfaceIcon name="refresh" /> {updates.checking ? 'Checking…' : 'Check for updates'}
                     </button>
+                    {updates.available && (
+                      <button type="button" className="secondary-button" disabled={updates.checking}
+                        onClick={() => void openLink('installer')}>
+                        Download update
+                      </button>
+                    )}
                     <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
                       <InterfaceIcon name="external" /> View releases
                     </button>
                   </div>
                   <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>{updates.message}</p>
+                  {updates.available && <p className="status">After downloading, quit Copyrade from the tray and run the installer</p>}
                 </section>
               </div>
               <section className="settings-group about-copyrade" aria-labelledby="about-title">

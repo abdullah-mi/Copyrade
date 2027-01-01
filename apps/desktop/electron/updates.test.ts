@@ -17,8 +17,12 @@ test('confirms the installed version matches the latest release', async () => {
 test('only offers updates with a Windows installer', async () => {
   const check = (name: string) => checkWindowsRelease('0.1.3', async () =>
     Response.json({ tag_name: 'v0.2.0', assets: [{ name }] }))
-  assert.match(await check('Copyrade-0.2.0.Setup.exe'), /Update available/)
-  assert.match(await check('source.zip'), /not available/)
-  assert.match(await checkWindowsRelease('0.1.3', async () => new Response(null, { status: 404 })), /No stable/)
+  assert.deepEqual(await check('Copyrade-0.2.0.Setup.exe'), {
+    message: 'Copyrade v0.2.0 is available',
+    path: '/releases/download/v0.2.0/Copyrade-0.2.0.Setup.exe',
+  })
+  assert.match(String(await check('Other.Setup.exe')), /not available/)
+  assert.match(String(await check('source.zip')), /not available/)
+  assert.match(String(await checkWindowsRelease('0.1.3', async () => new Response(null, { status: 404 }))), /No stable/)
   await assert.rejects(checkWindowsRelease('0.1.3', async () => new Response(null, { status: 403 })))
 })

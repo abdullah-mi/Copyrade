@@ -64,7 +64,8 @@ confirmation in the browser. Signing out removes this PC from the account.
 
 **Check for updates** looks for a stable GitHub release with a Windows
 installer. Automatic checks run at startup and daily if enabled. Use
-**View releases** to download and run the installer manually.
+**Download update** to get the installer in your browser. Quit Copyrade from
+the tray and run the installer. **View releases** opens the release notes.
 
 ## Privileged boundary
 
