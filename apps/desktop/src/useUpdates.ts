@@ -1,7 +1,6 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 
 const preference = 'copyrade:check-updates'
-const day = 24 * 60 * 60 * 1000
 type Result = Awaited<ReturnType<Window['copyrade']['system']['checkUpdates']>>
 
 export function useUpdates() {
@@ -10,13 +9,13 @@ export function useUpdates() {
   const [checking, setChecking] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [visible, setVisible] = useState(false)
-  const lastCheck = useRef(0)
+  const startupTimer = useRef<number | undefined>(undefined)
   const pending = useRef(false)
 
   async function check() {
     if (pending.current) return
     pending.current = true
-    lastCheck.current = Date.now()
+    window.clearTimeout(startupTimer.current)
     setChecking(true)
     try {
       setStatus(await window.copyrade.system.checkUpdates())
@@ -29,25 +28,16 @@ export function useUpdates() {
   }
 
   useEffect(() => {
-    if (!automatic || visible) return
-    function checkIfDue() {
-      if (Date.now() - lastCheck.current >= day && navigator.onLine) void check()
-    }
-    const timer = window.setTimeout(() => {
-      checkIfDue()
-      window.addEventListener('focus', checkIfDue)
-      window.addEventListener('online', checkIfDue)
+    if (localStorage.getItem(preference) !== 'true') return
+    startupTimer.current = window.setTimeout(() => {
+      if (navigator.onLine) void check()
     }, 5000)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('focus', checkIfDue)
-      window.removeEventListener('online', checkIfDue)
-    }
-  }, [automatic, visible])
+    return () => window.clearTimeout(startupTimer.current)
+  }, [])
 
   function open() {
     setVisible(true)
-    if (!status.available || Date.now() - lastCheck.current >= day) void check()
+    if (!status.available) void check()
   }
 
   async function install() {
@@ -59,6 +49,7 @@ export function useUpdates() {
 
   function setEnabled(enabled: boolean) {
     localStorage.setItem(preference, String(enabled))
+    if (!enabled) window.clearTimeout(startupTimer.current)
     setAutomatic(enabled)
   }
 

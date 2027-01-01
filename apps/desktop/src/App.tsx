@@ -836,7 +836,7 @@ function App() {
                 <section className="desktop-settings-group" aria-labelledby="updates-title">
                   <h3 id="updates-title">Updates</h3>
                   <label className="setting-row">
-                    Automatically check for updates
+                    Check for updates on startup
                     <Checkbox checked={updates.automatic} onChange={(event) => updates.setEnabled(event.target.checked)} />
                   </label>
                   <div className="action-row">
