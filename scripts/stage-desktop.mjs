@@ -1,3 +1,4 @@
+import { windowsVersion } from '../apps/desktop/dist-electron/release-version.js'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
@@ -51,6 +52,7 @@ module.exports = {
   packagerConfig: {
     name: 'Copyrade',
     executableName: 'Copyrade',
+    appVersion: '${windowsVersion(packageJson.version).join('.')}',
     icon: path.join(__dirname, 'assets', 'copyrade'),
     asar: true,
     prune: false,

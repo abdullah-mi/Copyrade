@@ -8,7 +8,7 @@
 AppId=CopyradeWindows
 AppName=Copyrade
 AppVersion={#VersionNumber}
-VersionInfoVersion={#VersionNumber}
+VersionInfoVersion={#NumericVersion}
 AppPublisher=Abdullah Ijaz
 DefaultDirName={localappdata}\Programs\Copyrade
 PrivilegesRequired=lowest
@@ -51,6 +51,24 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:RESTARTCOPYRADE|0}') = '1');
 end;
 
+function InstalledVersion(Value: String; var PackedValue: Int64): Boolean;
+var
+  Marker, Revision: Integer;
+  Suffix: String;
+begin
+  Result := False;
+  Marker := Pos('-rc.', Value);
+  if Marker > 0 then
+  begin
+    Suffix := Copy(Value, Marker + 4, Length(Value));
+    Revision := StrToIntDef(Suffix, 0);
+    if (Revision < 1) or (Revision >= 65535) or (IntToStr(Revision) <> Suffix) then Exit;
+    Value := Copy(Value, 1, Marker - 1) + '.' + Suffix;
+  end
+  else Value := Value + '.65535';
+  Result := StrToVersion(Value, PackedValue);
+end;
+
 function InitializeSetup: Boolean;
 var
   Action, Detail: String;
@@ -74,7 +92,7 @@ begin
   end
   else if not RegQueryStringValue(HKCU, '{#UninstallKey}', 'DisplayVersion', ExistingVersion) then Exit;
 
-  if not StrToVersion(ExistingVersion, Current) or not StrToVersion('{#VersionNumber}', Target) then Exit;
+  if not InstalledVersion(ExistingVersion, Current) or not StrToVersion('{#NumericVersion}', Target) then Exit;
   if ComparePackedVersion(Current, Target) > 0 then
   begin
     SuppressibleMsgBox('A newer version of Copyrade is already installed.', mbError, MB_OK, IDOK);
