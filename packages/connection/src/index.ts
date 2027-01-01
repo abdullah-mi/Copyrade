@@ -4,7 +4,7 @@ export type ConnectionState = 'disconnected' | 'signaling' | 'connecting' | 'con
 type Signal = { type: 'offer' | 'answer' | 'candidate'; data: RTCSessionDescriptionInit | RTCIceCandidateInit }
 
 const ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
-const MOBILE_CONNECTION_TIMEOUT_MS = 15_000
+const CONNECTION_TIMEOUT_MS = 15_000
 const DISCONNECTION_GRACE_PERIOD_MS = 5_000
 const FAILURE_GRACE_PERIOD_MS = 1_000
 const textEncoder = new TextEncoder()
@@ -191,6 +191,7 @@ export class DevelopmentConnection {
       url,
       () => new WebSocket(url, ['copyrade-v1', ticket]),
       () => {},
+      true,
     )
   }
 
@@ -199,6 +200,7 @@ export class DevelopmentConnection {
     url: string,
     createSocket: () => WebSocket,
     onOpen: (socket: WebSocket) => void,
+    authenticated = false,
   ): Promise<void> {
     if (!url.startsWith('wss://') && !url.startsWith('ws://127.0.0.1:')) {
       throw new Error('Signaling requires WSS or local loopback.')
@@ -206,16 +208,25 @@ export class DevelopmentConnection {
     this.closeResources(4001, 'Connection replaced')
     this.error = null
     this.update('signaling')
-    const socket = createSocket()
-    const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS })
-    this.socket = socket
-    this.peer = peer
-    if (role === 'mobile') {
+    let socket: WebSocket
+    let peer: RTCPeerConnection
+    try {
+      socket = createSocket()
+      this.socket = socket
+      peer = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+      this.peer = peer
+    } catch {
+      this.fail('Could not start the peer connection.')
+      return
+    }
+    if (role === 'mobile' || authenticated) {
       this.connectionTimeout = setTimeout(() => {
         if (this.peer === peer && this.state !== 'connected') {
-          this.fail('The selected desktop did not connect before the request timed out.')
+          this.fail(role === 'mobile'
+            ? 'The selected desktop did not connect before the request timed out.'
+            : 'The sending device did not connect in time.')
         }
-      }, MOBILE_CONNECTION_TIMEOUT_MS)
+      }, CONNECTION_TIMEOUT_MS)
     }
     peer.onicecandidate = ({ candidate }) => {
       if (this.peer === peer && candidate) {

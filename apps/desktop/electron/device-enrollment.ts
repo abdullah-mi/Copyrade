@@ -298,6 +298,7 @@ export class DeviceEnrollmentManager {
       if (!credential) return { ok: false, error: 'Register this PC first.' }
       const response = await fetch(`${credential.controlOrigin}/api/signal-ticket`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: { authorization: `Bearer ${credential.token}` },
       })
       if (response.status === 401) {
@@ -331,6 +332,7 @@ export class DeviceEnrollmentManager {
       if (!credential) return { ok: false, error: 'Register this PC first.' }
       const response = await fetch(`${credential.controlOrigin}/api/presence-ticket`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: { authorization: `Bearer ${credential.token}` },
       })
       if (response.status === 401) {

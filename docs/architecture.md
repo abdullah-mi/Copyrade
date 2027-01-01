@@ -108,6 +108,11 @@ If a PC goes offline during a connection attempt, the next device list
 that shows it online clears the offline warning. With Auto connect enabled,
 the visible web app can try again when exactly one PC is online. Manual
 disconnect pauses automatic attempts, and unsent drafts block them.
+Transient request or WebRTC failures allow up to three retries for the same
+online PC after 2, 5 and 10 seconds. Connection ticket requests time out
+after 10 seconds. Both authenticated peers abandon stalled negotiation after
+15 seconds. Returning to the app wakes a delayed presence retry or replaces
+a socket that has been silent for 25 seconds.
 
 Browser observers receive only online device IDs and then refetch authorized
 device metadata from the API. Presence messages do not carry clipboard data,

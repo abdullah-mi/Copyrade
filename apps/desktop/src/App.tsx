@@ -395,7 +395,7 @@ function App() {
   }, [])
 
   const handleConnect = useCallback(async () => {
-    const generation = recoveryGenerationRef.current
+    const generation = ++recoveryGenerationRef.current
     setConnectionError('')
     try {
       const authorization = await window.copyrade.device.getSignalingTicket()
@@ -407,6 +407,7 @@ function App() {
         authorization.signalingUrl,
       )
     } catch (error) {
+      if (generation !== recoveryGenerationRef.current) return
       setConnectionError(error instanceof Error ? error.message : 'Connection failed.')
     }
   }, [])
