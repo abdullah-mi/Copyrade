@@ -23,6 +23,11 @@ export async function checkWindowsRelease(current: string, request = fetch) {
   if (!response.ok) throw new Error('Could not check releases')
   const release = await response.json() as { tag_name: string; assets: { name: string }[] }
   if (!newerRelease(current, release.tag_name)) return 'Copyrade is up to date'
-  if (!release.assets.some(asset => /setup\.exe$/i.test(asset.name))) return 'Windows installer not available yet'
-  return 'Update available · ' + release.tag_name
+  const version = release.tag_name.replace(/^v/, '')
+  const name = 'Copyrade-' + version + '.Setup.exe'
+  if (!release.assets.some(asset => asset.name === name)) return 'Windows installer not available yet'
+  return {
+    message: 'Copyrade v' + version + ' is available',
+    path: '/releases/download/' + release.tag_name + '/' + name,
+  }
 }

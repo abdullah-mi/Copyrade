@@ -50,8 +50,8 @@ contextBridge.exposeInMainWorld('copyrade', {
   system: {
     setWindowAppearance: (appearance: 'light' | 'dark'): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_WINDOW_APPEARANCE_CHANNEL, appearance),
-    checkUpdates: (): Promise<string> => ipcRenderer.invoke('system:check-updates'),
-    openLink: (link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'releases' | 'privacy'): Promise<unknown> =>
+    checkUpdates: (): Promise<{ message: string; available: boolean }> => ipcRenderer.invoke('system:check-updates'),
+    openLink: (link: 'edit-name' | 'unlink-google' | 'unlink-github' | 'account' | 'github' | 'installer' | 'releases' | 'privacy'): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_OPEN_LINK_CHANNEL, link),
     getLoginItemStatus: (): Promise<unknown> =>
       ipcRenderer.invoke(SYSTEM_LOGIN_ITEM_STATUS_CHANNEL),

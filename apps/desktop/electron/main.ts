@@ -381,9 +381,15 @@ ipcMain.handle(SYSTEM_WINDOW_APPEARANCE_CHANNEL, (event, appearance: unknown) =>
   mainWindow?.setTitleBarOverlay(windowControls(appearance === 'dark'))
 })
 
+let installerPath: string | undefined
+
 ipcMain.handle('system:check-updates', async (event) => {
-  if (!isTrustedSender(event.senderFrame)) return 'Update check unavailable'
-  return checkWindowsRelease(app.getVersion()).catch(() => 'Could not check for updates')
+  if (!isTrustedSender(event.senderFrame)) return { message: 'Update check unavailable', available: false }
+  const result = await checkWindowsRelease(app.getVersion()).catch(() => 'Could not check for updates')
+  installerPath = typeof result === 'string' ? undefined : result.path
+  return typeof result === 'string'
+    ? { message: result, available: false }
+    : { message: result.message, available: true }
 })
 
 ipcMain.handle(SYSTEM_OPEN_LINK_CHANNEL, async (event, link: unknown) => {
@@ -395,6 +401,7 @@ ipcMain.handle(SYSTEM_OPEN_LINK_CHANNEL, async (event, link: unknown) => {
       await deviceEnrollment.openAccount(link === 'unlink-google' ? 'google' : 'github')
     }
     else if (link === 'github') await shell.openExternal(REPOSITORY_URL)
+    else if (link === 'installer' && installerPath) await shell.openExternal(REPOSITORY_URL + installerPath)
     else if (link === 'releases') await shell.openExternal(REPOSITORY_URL + '/releases')
     else if (link === 'privacy') await shell.openExternal(REPOSITORY_URL + '/blob/main/docs/security.md')
     else return false
