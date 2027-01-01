@@ -1,6 +1,9 @@
 ﻿#define BuildRoot "..\..\..\out"
 #define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1"
 
+#define LegacyKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Copyrade"
+#define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
+
 [Setup]
 AppId=CopyradeWindows
 AppName=Copyrade
@@ -25,6 +28,7 @@ CloseApplications=no
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: startup; Description: "Start Copyrade with Windows"; Flags: unchecked
 
 [Files]
 Source: "{#BuildRoot}\Copyrade-win32-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -40,6 +44,7 @@ Filename: "{app}\Copyrade.exe"; Flags: nowait; Check: RestartRequested
 [Code]
 var
   ExistingDir, ExistingVersion: String;
+  Legacy: Boolean;
 
 function RestartRequested: Boolean;
 begin
@@ -48,31 +53,68 @@ end;
 
 function InitializeSetup: Boolean;
 var
-  Action: String;
+  Action, Detail: String;
   Current, Target: Int64;
-  ErrorCode: Integer;
 begin
   Result := False;
-  if RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Copyrade') then
+  Legacy := RegKeyExists(HKCU, '{#LegacyKey}');
+  if Legacy then
   begin
-    if SuppressibleMsgBox('An older Copyrade installer is registered. Quit Copyrade from the tray, uninstall the old version, then run setup again. Open Installed apps?', mbConfirmation, MB_YESNO, IDNO) = IDYES then
-      ShellExec('open', 'ms-settings:appsfeatures', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
-    Exit;
-  end;
-  if RegQueryStringValue(HKCU, '{#UninstallKey}', 'InstallLocation', ExistingDir) then
-  begin
-    if not RegQueryStringValue(HKCU, '{#UninstallKey}', 'DisplayVersion', ExistingVersion) then Exit;
-    if not StrToVersion(ExistingVersion, Current) or not StrToVersion('{#VersionNumber}', Target) then Exit;
-    if ComparePackedVersion(Current, Target) > 0 then
+    if RegKeyExists(HKCU, '{#UninstallKey}') or IsAdmin then
     begin
-      SuppressibleMsgBox('A newer version of Copyrade is already installed.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox('Cannot safely replace the older installation. Run setup as the original Windows user without elevation.', mbError, MB_OK, IDOK);
       Exit;
     end;
-    if Current = Target then Action := 'Repair Copyrade ' + ExistingVersion
-    else Action := 'Upgrade Copyrade from ' + ExistingVersion + ' to {#VersionNumber}';
-    if not RestartRequested and (SuppressibleMsgBox(Action + ' in ' + ExistingDir + '?', mbConfirmation, MB_YESNO, IDYES) <> IDYES) then Exit;
+    if not RegQueryStringValue(HKCU, '{#LegacyKey}', 'DisplayVersion', ExistingVersion) then Exit;
+  end
+  else if not RegQueryStringValue(HKCU, '{#UninstallKey}', 'InstallLocation', ExistingDir) then
+  begin
+    Result := True;
+    Exit;
+  end
+  else if not RegQueryStringValue(HKCU, '{#UninstallKey}', 'DisplayVersion', ExistingVersion) then Exit;
+
+  if not StrToVersion(ExistingVersion, Current) or not StrToVersion('{#VersionNumber}', Target) then Exit;
+  if ComparePackedVersion(Current, Target) > 0 then
+  begin
+    SuppressibleMsgBox('A newer version of Copyrade is already installed.', mbError, MB_OK, IDOK);
+    Exit;
   end;
-  Result := True;
+  if Current = Target then
+  begin
+    Action := 'Repair';
+    Detail := 'Reinstall program files and keep your settings.';
+  end
+  else
+  begin
+    Action := 'Upgrade';
+    Detail := 'Update to Copyrade {#VersionNumber} and keep your settings.';
+  end;
+  if Legacy then Detail := Detail + ' Setup will remove the older installation automatically.';
+  if WizardSilent then Result := not Legacy
+  else Result := TaskDialogMsgBox('Copyrade ' + ExistingVersion + ' is already installed',
+    Detail, mbConfirmation, MB_OKCANCEL, [Action, 'Cancel'], 0) = IDOK;
+end;
+
+function OwnStartupEntry: Boolean;
+var
+  Command: String;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKCU, '{#RunKey}', 'Copyrade', Command) then Exit;
+  if Legacy then
+    Result := CompareText(Command, ExpandConstant('"{localappdata}\Copyrade\app-') + ExistingVersion + '\Copyrade.exe" --hidden') = 0
+  else if ExistingDir <> '' then
+    Result := CompareText(Command, '"' + AddBackslash(ExistingDir) + 'Copyrade.exe" --hidden') = 0;
+end;
+
+procedure InitializeWizard;
+begin
+  if not WizardSilent or (ExistingDir <> '') then
+  begin
+    if OwnStartupEntry then WizardSelectTasks('startup')
+    else WizardSelectTasks('!startup');
+  end;
 end;
 
 function DirIsEmpty(Path: String): Boolean;
@@ -94,12 +136,37 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Updater, LegacyDir: String;
+  Status: Integer;
 begin
   Result := '';
   if (ExistingDir <> '') and (CompareText(RemoveBackslash(ExistingDir), RemoveBackslash(WizardDirValue)) <> 0) then
     Result := 'Uninstall Copyrade before changing its location.'
   else if (ExistingDir = '') and DirExists(WizardDirValue) and not DirIsEmpty(WizardDirValue) then
     Result := 'Choose an empty folder for Copyrade.';
+  if (Result <> '') or not Legacy then Exit;
+
+  LegacyDir := ExpandConstant('{localappdata}\Copyrade');
+  Updater := LegacyDir + '\Update.exe';
+  if Pos(Lowercase(AddBackslash(LegacyDir)), Lowercase(AddBackslash(WizardDirValue))) = 1 then
+    Result := 'Choose a folder outside the old Copyrade installation.'
+  else if not FileExists(Updater) or
+    not FileExists(LegacyDir + '\app-' + ExistingVersion + '\Copyrade.exe') then
+    Result := 'The older Copyrade installation is incomplete. Setup cannot replace it safely.'
+  else if not Exec(Updater, '--uninstall -s', LegacyDir, SW_HIDE, ewWaitUntilTerminated, Status)
+    or (Status <> 0) or RegKeyExists(HKCU, '{#LegacyKey}') then
+    Result := 'Could not remove the older installation. Quit Copyrade and retry.'
+  else Legacy := False;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if (Step <> ssPostInstall) or RestartRequested then Exit;
+  if WizardIsTaskSelected('startup') then
+    RegWriteStringValue(HKCU, '{#RunKey}', 'Copyrade', ExpandConstant('"{app}\Copyrade.exe" --hidden'))
+  else if OwnStartupEntry then
+    RegDeleteValue(HKCU, '{#RunKey}', 'Copyrade');
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
