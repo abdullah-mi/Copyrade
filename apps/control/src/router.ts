@@ -10,6 +10,14 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+export function protectAuthResponse(response: Response): Response {
+  // Redirect responses can have immutable headers.
+  const result = new Response(response.body, response)
+  result.headers.set('cache-control', 'no-store')
+  result.headers.set('referrer-policy', 'no-referrer')
+  return result
+}
+
 export function isAuthApiRequest(request: Request): boolean {
   const pathname = new URL(request.url).pathname
   return pathname === '/api/auth' || pathname.startsWith('/api/auth/')

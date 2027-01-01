@@ -1,0 +1,4 @@
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'; script-src 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

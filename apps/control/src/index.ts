@@ -1,7 +1,7 @@
 import { createAuth, type AuthEnvironment } from './auth-config.js'
 import { AccountCoordinator } from './account-coordinator.js'
 import { routeDeviceApiRequest, type DeviceApiEnvironment } from './device-api.js'
-import { isAuthApiRequest, routeApiRequest } from './router.js'
+import { isAuthApiRequest, protectAuthResponse, routeApiRequest } from './router.js'
 import {
   issuePresenceTicket,
   issueSignalingTicket,
@@ -65,7 +65,7 @@ async function upgradePresence(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request, env): Promise<Response> {
     if (isAuthApiRequest(request)) {
-      return createAuth(env).handler(request)
+      return protectAuthResponse(await createAuth(env).handler(request))
     }
 
     const pathname = new URL(request.url).pathname
