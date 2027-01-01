@@ -71,9 +71,17 @@ jobs:
             if ($process.ExitCode) { throw "Setup returned $($process.ExitCode)" }
           }
           $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
-          Invoke-SetupTest $installer "$flags /DIR=`"$folder`""
+          $profileDir = Join-Path $env:APPDATA 'Copyrade'
+          $credential = Join-Path $profileDir 'device-credential.enc'
+          if (Test-Path $credential) { throw 'Expected an empty CI profile' }
+          New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+          Set-Content -LiteralPath $credential -Value 'test marker'
+          $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $expected = '"' + $folder + '\Copyrade.exe" --hidden'
+          Invoke-SetupTest $installer "$flags /TASKS=startup /DIR=`"$folder`""
           $app = Join-Path $folder 'Copyrade.exe'
           if (!(Test-Path $app)) { throw 'Installation failed' }
+          if ((Get-ItemPropertyValue $startupKey Copyrade) -ne $expected) { throw 'Incorrect startup entry' }
           Remove-Item -LiteralPath $app
           Invoke-SetupTest $installer $flags
           if (!(Test-Path $app)) { throw 'Repair failed' }
@@ -83,10 +91,13 @@ jobs:
           Invoke-SetupTest 'out/make/windows/x64/Copyrade-999.99.99.Setup.exe' $flags
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1'
           if ((Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Upgrade failed' }
+          if ((Get-ItemPropertyValue $startupKey Copyrade) -ne $expected) { throw 'Startup preference lost' }
+          if ((Get-Content -LiteralPath $credential) -ne 'test marker') { throw 'Profile changed during setup' }
           $older = Start-Process -FilePath $installer -ArgumentList $flags -Wait -PassThru
           if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Downgrade allowed' }
           Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
           if (Test-Path $app) { throw 'Uninstall failed' }
+          if (Get-ItemPropertyValue $startupKey Copyrade -ErrorAction SilentlyContinue) { throw 'Startup entry left behind' }
       - name: Upload Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

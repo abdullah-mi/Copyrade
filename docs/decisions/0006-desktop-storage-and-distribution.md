@@ -33,8 +33,8 @@ unpacked or ZIP test build; the public alpha requires an installer, application
 metadata, user-supplied artwork, code signing, and a clean-machine test.
 
 Squirrel.Windows shipped through v0.2.0. Subsequent builds use Inno Setup
-for per-user folder selection, repair and in-place upgrades. The first switch
-requires uninstalling the legacy package to avoid duplicate uninstall entries.
+for per-user folder selection, repair and in-place upgrades. The wizard replaces
+the legacy installation through its per-user uninstaller after confirmation.
 Copyrade keeps the same per-user data directory.
 
 A portable build is optional future work. Portable execution must still use

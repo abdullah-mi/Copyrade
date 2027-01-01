@@ -13,12 +13,12 @@ a publisher warning.
 In **Settings ? Updates**, choose **Check for updates**. Automatic checks
 run at launch and once a day when enabled. Installation requires confirmation.
 
-- **v0.2.0 and earlier**. Download the new setup file from GitHub. When moving
-  to the new wizard, quit Copyrade from the tray and uninstall the old app
-  through Windows Settings first. Keep your Copyrade app data. Run setup as the
-  same Windows user and check your startup preference afterward.
+- **Upgrading from v0.2.0 or earlier**. Run the new installer from the same
+  Windows account and choose **Upgrade**. Setup removes the older installation
+  before copying the new files. The original v0.3.0 installer requires manual
+  removal of the old version.
 - **New setup wizard**. Choose an empty installation folder and optionally create
-  a desktop shortcut. Run the same version again to repair missing program files.
+  a desktop shortcut or start Copyrade with Windows. Run the same version again to repair missing program files.
   A newer installer upgrades the existing folder. To move the app, uninstall it
   first. Quit Copyrade before running setup manually.
 - **Update and restart**. Confirm the prompt to download the installer and
