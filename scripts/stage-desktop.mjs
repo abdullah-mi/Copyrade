@@ -52,7 +52,7 @@ module.exports = {
   packagerConfig: {
     name: 'Copyrade',
     executableName: 'Copyrade',
-    appVersion: '${windowsVersion(packageJson.version).join('.')}',
+    buildVersion: '${windowsVersion(packageJson.version).join('.')}',
     icon: path.join(__dirname, 'assets', 'copyrade'),
     asar: true,
     prune: false,
