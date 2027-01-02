@@ -302,12 +302,15 @@ var
 begin
   RemoveProfile := False;
   if UninstallSilent then Exit;
+#if Ver >= EncodeVer(6, 6, 0)
+  Options := CreateCustomForm(420, 155, True, True);
+#else
   Options := CreateCustomForm;
+  Options.ClientWidth := ScaleX(420);
+  Options.ClientHeight := ScaleY(155);
+#endif
   try
     Options.Caption := 'Copyrade';
-    Options.ClientWidth := ScaleX(420);
-    Options.ClientHeight := ScaleY(155);
-    Options.Position := poScreenCenter;
     Keep := TNewCheckBox.Create(Options);
     Keep.Parent := Options;
     Keep.SetBounds(ScaleX(20), ScaleY(18), ScaleX(385), ScaleY(24));
