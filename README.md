@@ -1,66 +1,51 @@
 <p align="center">
-  <img src="apps/mobile/public/favicon.svg" width="88" alt="Copyrade icon">
+  <img src="docs/assets/copyrade.png" width="100%" alt="Copyrade — Copy on your phone. Paste on Windows.">
 </p>
-
-<h1 align="center">Copyrade</h1>
-<p align="center">Your clipboard comrade.</p>
 
 <p align="center">
-  <a href="https://copyrade-staging.abdullahijaz-m.workers.dev"><img alt="Open the web app" src="https://img.shields.io/badge/Open-web%20app-2EA44F"></a>
-  <a href="https://github.com/abdullah-mi/Copyrade/releases/latest"><img alt="Windows x64 releases" src="https://img.shields.io/badge/Download-Windows%20x64-0078D4"></a>
-  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache%202.0-555555"></a>
+  <a href="https://github.com/abdullah-mi/Copyrade/releases/latest"><img src="docs/assets/windows.svg" alt="Download Copyrade for Windows x64" height="40"></a>
+  &nbsp;
+  <a href="https://copyrade-staging.abdullahijaz-m.workers.dev"><img src="docs/assets/web.svg" alt="Open the web app" height="40"></a>
 </p>
 
-Copy text, links, and images from your phone to Windows. Your phone only needs a browser.
+<p align="center">
+  <a href="docs/getting-started.md">Setup guide</a> &nbsp; / &nbsp;
+  <a href="docs/compatibility.md">Compatibility</a> &nbsp; / &nbsp;
+  <a href="https://github.com/abdullah-mi/Copyrade/releases">Release notes</a>
+</p>
 
 ## Get started
 
-1. On Windows, open the [latest release](https://github.com/abdullah-mi/Copyrade/releases/latest) and run the file ending in `.Setup.exe` under **Assets**. The installer is unsigned, so Windows may show a publisher warning.
-2. In Copyrade, select **Register this PC**. Sign in with Google or GitHub and choose **Approve device**.
-3. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone, sign in to the same account and tap your PC.
-4. Tap **Paste** or type some text. Once delivery is confirmed, press `Ctrl+V` on Windows.
+1. **On Windows**, [install Copyrade](https://github.com/abdullah-mi/Copyrade/releases/latest), select **Register this PC** and approve it in your browser.
+2. **On your phone**, open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev), sign in to the same account and tap your PC.
+3. Tap **Paste** on your phone, then press <kbd>Ctrl</kbd> + <kbd>V</kbd> on Windows.
 
-[Install, update or uninstall](docs/getting-started.md#windows-desktop-app) / [Compatibility](docs/compatibility.md) / [Build from source](docs/getting-started.md#build-from-source)
+## What you can send
 
-## Features
-
-| Feature | Availability |
+| On your phone | On Windows |
 | --- | --- |
-| Paste text, links and JPEG or PNG images into Windows apps | Available |
-| Copy JPEG, PNG, HEIC and HEIF files to File Explorer or save them to a folder | Available |
-| Connect from either device or automatically when one PC is online | Available |
-| Preview the latest transfer and copy text again | Available |
-| Run in the Windows tray and start with Windows | Available |
-| Share directly from the iPhone share menu | Planned |
-| Pair without an account | Planned |
+| Paste a link or type a few lines | Paste into any text field |
+| Copy a JPEG or PNG and tap **Paste** | Paste the image into Paint, Word or Photoshop |
+| Choose a photo with the folder button | Paste the file into File Explorer or save it automatically |
 
-**Keeping an original photo?** Export it to Files on your iPhone, then use the folder button beside **Paste**. Choosing from Photos can turn it into a JPEG before Copyrade receives it.
+**Want the original iPhone photo?** Export it to Files first, then select it there. Photos may send a JPEG copy. [Supported formats and limits](docs/compatibility.md#expected-compatibility)
 
-## Privacy and connections
+## Everyday use
 
-Cloudflare handles accounts, device approval and connection setup. Your clipboard content travels over an encrypted WebRTC connection between devices. Copyrade's backend keeps no clipboard history.
+- Turn on **Auto connect** to skip device selection when one PC is online.
+- Enable **Start with Windows** to keep Copyrade ready in the system tray.
+- Enable previews to see the latest image or copy the last text again under **Received**.
 
-Windows temporarily stores photo files so you can paste them in File Explorer. [How local storage works](docs/security.md#clipboard-and-electron-boundary)
+## Privacy
 
-Restrictive networks can block a direct connection. There is no relay fallback yet. [Connection help](docs/compatibility.md#current-limitations)
+Clipboard content travels directly between your devices over encrypted WebRTC. Cloudflare handles sign-in, device approval and connection setup. Copyrade keeps no cloud clipboard history.
 
-## Roadmap
+Windows temporarily stores files for pasting. Restrictive networks can block transfers because there’s no relay fallback yet.
 
-| Milestone | Status | Scope |
-| --- | --- | --- |
-| [Device presence](https://github.com/abdullah-mi/Copyrade/milestone/1) | Complete | Account sign-in, PC registration, presence and connection requests |
-| [Image transfer](https://github.com/abdullah-mi/Copyrade/milestone/2) | Complete | JPEG and PNG clipboard delivery |
-| [Windows alpha](https://github.com/abdullah-mi/Copyrade/milestone/3) | Complete | Windows x64 installer, tray and startup support |
-| [First official release](https://github.com/abdullah-mi/Copyrade/milestone/4) | In progress | Connection recovery, upgrade testing and release documentation |
-| More ways to connect | Planned | Email and password, account-less pairing, local-only mode and encrypted relay fallback |
-| Mobile app | Planned | Native sharing and access to original files |
+[Security and storage](docs/security.md) / [Connection help](docs/compatibility.md#current-limitations)
 
-[Architecture](docs/architecture.md) / [Transfer protocol](docs/protocol.md) / [Security and privacy](docs/security.md)
+## Project
 
-## Contributing
+[Roadmap](docs/roadmap.md) / [Build from source](docs/getting-started.md#build-from-source) / [Architecture](docs/architecture.md) / [Contributing](CONTRIBUTING.md) / [Report a bug](https://github.com/abdullah-mi/Copyrade/issues/new)
 
-Bug reports, documentation improvements, and focused pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-Copyright © 2026 Abdullah Ijaz. Licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+Copyright © 2026 Abdullah Ijaz. [Apache 2.0](LICENSE) · [Notice](NOTICE)

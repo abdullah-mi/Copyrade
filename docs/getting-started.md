@@ -4,70 +4,51 @@
 
 ### Install and connect
 
-1. Open the [latest Windows x64 release](https://github.com/abdullah-mi/Copyrade/releases/latest).
-   Under **Assets**, download the file ending in `.Setup.exe`. The optional checksum is in
-   `SHA256SUMS.txt` or, on older releases, the file ending in `.sha256`. Windows may warn about the unsigned installer.
-2. Run setup from your Windows account. Choose an empty installation folder
-   and choose whether to add a desktop shortcut and start Copyrade with Windows.
-3. Open Copyrade from Start and choose **Register this PC**. Sign in with Google
-   or GitHub, check the PC name and choose **Approve device**. When you see
-   **PC registered**, you can close the tab.
-4. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on
-   your phone with the same account. Tap your PC under **Devices**.
+1. Download the **Windows x64 installer** from the [latest release](https://github.com/abdullah-mi/Copyrade/releases/latest). Under **Assets**, choose the file ending in `.Setup.exe`.
+2. Run setup. Choose an installation folder, a desktop shortcut and whether to start Copyrade with Windows.
+3. Select **Register this PC**. Sign in with Google or GitHub, check the PC name and select **Approve device**. Close the tab when you see **PC registered**.
+4. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone. Sign in to the same account and tap your PC under **Devices**.
+
+> [!NOTE]
+> Windows may show a publisher warning because the installer is unsigned. The checksum file is optional.
 
 ### Send your first item
 
-| On your phone | On Windows |
-| --- | --- |
-| Tap **Paste** and confirm the browser prompt, or type and pause | Press `Ctrl+V` in a text editor |
-| Copy a JPEG or PNG image and tap **Paste** | Paste into an app that accepts images, such as Paint |
-| Tap the folder beside **Paste** and select a photo file | By default, paste into a folder in File Explorer |
+Try a link. Copy it on your phone, tap **Paste** in Copyrade and confirm any browser prompt. When you see **Sent**, press `Ctrl+V` in a Windows text editor.
 
-A copied file stays available for up to an hour, until another file replaces
-it or until Copyrade quits. Use **Save as** for a permanent copy. On iPhone,
-export the original to Files first if you want to preserve the file format.
+| To send | On your phone | On Windows |
+| --- | --- | --- |
+| A quick note | Type and pause | Paste into any text field |
+| An image | Copy it and tap **Paste** | Paste into Paint or Word |
+| A photo file | Tap the folder beside **Paste** | Paste into File Explorer |
 
-### Update or repair
+**Keep the original format.** On iPhone, export the original to Files and select it there. Photos may provide a JPEG copy.
 
-In **Settings**, find **Updates** and choose **Check for updates**. In v0.3.1,
-choose **Update and restart** when a newer version is available. If you see
-**Review update**, open the dialog first. Installation requires confirmation.
-
-- **Manual upgrade**. Quit Copyrade from the tray and run the latest installer
-  from the same Windows account. Choose **Upgrade** to keep the installation
-  folder. From RC2 onward, upgrades keep your existing startup and desktop
-  shortcut choices. For v0.2.0 or earlier, setup asks before removing the legacy app.
-- **Repair**. Run the same installer version again and choose **Repair** to
-  restore missing program files.
-- **Move the app**. Uninstall it before choosing another installation folder.
+**Keep a permanent copy.** Choose **Save as** or set an automatic save folder in **Settings** under **Transfers**. A temporary file stays available for up to an hour, until another file replaces it or until Copyrade quits.
 
 ### Desktop settings
 
-- In **Account**, click the pencil to edit your Copyrade name in the browser.
-  Return to Copyrade to see the change. For the PC name, use the pencil under
-  **Receive → This PC**.
-- Under **Settings → Transfers**, choose whether to copy a received file,
-  ask where to save it, or save automatically. **Default save location**
-  sets the folder for automatic saves and the starting folder for Save As.
-- To connect from Windows, open the web app on your phone and accept the
-  invitation from your PC. The phone appears while its browser is active.
+- **Rename your PC** with the pencil next to its name on **Receive**. Edit your profile name separately under **Account**.
+- **Connect from your PC** by selecting an online browser under **Devices**. Keep the web app open on your phone to accept the invitation.
+- **Check an older registration** by holding the PC under **Devices** on your phone. Compare the last activity or registration date before removing a duplicate.
+
+### Update or repair
+
+In **Settings**, select **Check for updates**. If an update is available, choose **Update and restart**. Open **Review update** first if you see it.
+
+| Task | Steps |
+| --- | --- |
+| Upgrade manually | Quit Copyrade from the tray and run the latest installer from the same Windows account. Choose **Upgrade**. |
+| Repair missing files | Run the installer for the installed version and choose **Repair**. |
+| Change installation folder | Uninstall Copyrade, then install it in an empty folder. |
 
 ### Uninstall or remove a PC
 
-Quit Copyrade from the tray, then go to **Settings → Apps → Installed apps**
-and uninstall **Copyrade**. Uninstall removes the app and its launch-at-sign-in
-entry. Windows can retain local app data, and your PC may still appear in
-your Copyrade account.
+Quit Copyrade from the tray. In Windows Settings, open **Apps** and then **Installed apps**. Find Copyrade and choose **Uninstall**.
 
-If you’re retiring the PC, open the
-[Copyrade web app](https://copyrade-staging.abdullahijaz-m.workers.dev) and
-press and hold that PC under **Devices**, then select **Remove device**. This revokes
-access, even if you’ve already uninstalled the app.
-
-Starting with 1.0.0-rc.2, **Keep my sign-in and settings on this PC** is
-selected by default during removal. Clear it to delete the local credential
-and preferences. This leaves saved photos and the online account intact.
-Remove the device in the web app to revoke its registration.
+- **Reinstalling later?** Leave **Keep my sign-in and settings on this PC** checked if offered. This option is available from 1.0.0-rc.2.
+- **Starting fresh?** Clear that checkbox to remove local sign-in and preferences. Saved photos stay on your PC.
+- **Retiring the PC?** Hold its name under **Devices** in the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) and choose **Remove device** to revoke access. This works even after uninstalling.
 
 ### Reset the desktop app
 
@@ -93,9 +74,7 @@ Run every command below from the repository root unless stated otherwise.
 
 ### Hosted account flow
 
-This is the closest available path to the intended product experience. It uses
-the hosted Cloudflare control plane, Google or GitHub sign-in, an account-bound
-device credential, registered-device presence, and authenticated signaling.
+The source build connects to the hosted service by default. Quit the installed app from the tray before starting a development build.
 
 ```powershell
 git clone https://github.com/abdullah-mi/Copyrade.git
@@ -105,26 +84,7 @@ npm run build:shared
 npm start --workspace @copyrade/desktop
 ```
 
-The desktop app defaults to the hosted control plane. To enroll it:
-
-1. In Copyrade, select **Register this PC** on **Receive**. The app uses the Windows
-   computer name.
-2. In the browser, sign in if prompted and select **Approve device**.
-3. When the browser shows **PC registered**, close the tab and return to Copyrade.
-   If another PC has the same name, review its registration date. You can keep
-   both or remove an old offline entry once the new PC is online. Removing a
-   registration revokes that PC's access. Choose **Review other offline PCs**
-   if the computer was renamed. Long-press an offline PC in Devices to see its
-   approximate last activity or registration date.
-4. On the phone, open
-   [the web app](https://copyrade-staging.abdullahijaz-m.workers.dev), sign
-   in to the same Copyrade account, and select the online PC.
-5. Connect, paste or type synthetic text, and confirm it can be pasted into a
-   Windows application.
-
-Safari requires a user action to read clipboard content and may display its
-native **Paste** callout. Backgrounding Safari can close the WebRTC connection;
-request a new connection after returning to the page.
+Follow [Install and connect](#install-and-connect) from step 3. Source builds can use a separate profile and may need their own registration.
 
 ## Local unauthenticated connection diagnostic
 

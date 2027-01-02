@@ -1,9 +1,6 @@
 # Copyrade architecture
 
-This document separates the deployed design from planned work. The payload path
-supports bounded `text/plain`, JPEG, and PNG clipboard representations. Image
-delivery has passed an iPhone Safari-to-Windows test, with broader device
-testing still in progress.
+Copyrade uses Cloudflare to connect approved devices. Text, images and photo files travel between them over WebRTC.
 
 ## Staging architecture
 

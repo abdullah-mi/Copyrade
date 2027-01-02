@@ -1,72 +1,42 @@
 # Compatibility
 
-Use the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone and the [Windows x64 receiver](https://github.com/abdullah-mi/Copyrade/releases/latest) on your PC.
-
 ## Expected compatibility
 
-| Area | Expected support |
+| Requirement | Support |
 | --- | --- |
-| Text and links | UTF-8 text and URLs up to 1 MiB |
-| Phone browsers | Modern secure-context browsers with WebRTC; clipboard and paste behavior depends on the browser and operating system |
-| Windows | Windows x64 installer or a receiver built from source |
-| Accounts | Google and GitHub accounts that provide a verified email address |
-| Networks | Any network that allows the devices to establish a direct WebRTC connection |
-| Images | JPEG and PNG clipboard images up to 16 MiB |
-| Photo files | JPEG, PNG, HEIC and HEIF up to 16 MiB per file |
+| PC | [Copyrade for Windows x64](https://github.com/abdullah-mi/Copyrade/releases/latest) |
+| Phone | A browser with WebRTC and HTTPS access to the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) |
+| Account | Google or GitHub with a verified email address |
+| Network | A direct WebRTC connection between devices |
 
-## Windows updates
-
-Updating from v0.3.0 to v0.3.1 through **Update and restart** preserved the
-account and PC registration without creating a duplicate. The next update
-check reported that Copyrade was up to date.
-
-## Confirmed setup
-
-The complete authenticated text flow has been tested with an iPhone 13 Pro
-running Safari on iOS 26.4.1 and the Electron receiver on Windows. This includes:
-
-- Google and GitHub sign-in;
-- Windows device enrollment, discovery, presence, restart, and revocation;
-- automatic connection requests to a selected PC;
-- text and URL delivery to the native Windows clipboard;
-- delivery acknowledgement, disconnect, and explicit reconnect;
-- opt-in auto-reconnect after returning to Safari, with manual Disconnect
-  respected across app switches;
-- acquisition and Windows clipboard delivery of Safari PNG/JPEG images and
-  Photos-derived JPEG representations;
-- byte-for-byte HEIC transfer from iPhone Files to a Windows file in the
-  source build, verified against the original with SHA-256;
-- Windows close-to-tray, restore, explicit quit, and second-launch behavior.
-- Opt-in Windows launch-at-login registration, hidden startup after restart,
-  removal, and single-instance behavior from a source build.
-
-Earlier development tests also connected an iPhone and Windows PC across
-different networks. Testing is continuing across more browsers, Windows
-versions, and network configurations.
+| Transfer | Formats | Limit |
+| --- | --- | --- |
+| Text and links | UTF-8 | 1 MiB |
+| Clipboard images | JPEG, PNG | 16 MiB |
+| Photo files | JPEG, PNG, HEIC, HEIF | 16 MiB |
 
 ## Current limitations
 
-- Safari requires a user action and may show its native **Paste** callout before
-  sharing clipboard content with the web app.
-- Backgrounding Safari can close the active connection. With **Auto connect**
-  enabled and one Windows receiver online, Copyrade can retry when the page
-  becomes active again. Tap the PC under **Devices** if a transfer is waiting or you
-  previously chose **Disconnect**.
-- There is no TURN relay yet, so restrictive firewalls or NAT configurations
-  may prevent a direct connection.
-- Safari may provide a transcoded JPEG when an image is copied from Photos, even
-  when the original file was PNG or HEIF.
-- Some Safari copy actions expose only text or the image URL rather than image
-  bytes. Use the folder button beside **Paste** to select the image directly.
-- For photo file transfer, use **Browse** to select a
-  file from iPhone Files. Selecting from the photo library may supply a JPEG
-  copy. Coverage for other photo formats and Android is in progress.
+| What happened | What to try |
+| --- | --- |
+| My PC is offline | Check that Copyrade is running in the tray and both devices use the same account. Refresh **Devices**. |
+| Safari disconnected in the background | Bring the web app to the foreground. With **Auto connect** enabled, Copyrade can reconnect to a single online PC. Tap the PC yourself if you disconnected or have a draft waiting. |
+| My PC is online but won't connect | Try both devices on the same Wi-Fi. Some networks block direct connections and there is no relay fallback yet. |
+| Safari asks me to paste again | Confirm the native **Paste** prompt to let Safari share the clipboard. |
+| An image arrived as a link or a JPEG | Use the folder button beside **Paste**. To preserve the original format on iPhone, export to Files first, then choose **Browse**. |
+
+## Confirmed setup
+
+Testing on an iPhone 13 Pro with Safari on iOS 26.4.1 and a Windows PC covered Google and GitHub sign-in, registration and removal, reconnecting, text and link delivery, and pasting JPEG and PNG images. Manual disconnect stayed in effect across app switches.
+
+- **Photo files.** A HEIC file sent from iPhone Files to the Windows source build matched the original SHA-256 checksum.
+- **Windows.** Tray operation, launching at sign-in and single-instance behavior worked in the source build.
+- **Networks.** An early cross-network test used Tailscale. The selected route was not recorded. Android and restrictive networks need more testing.
+
+## Windows updates
+
+Updating from v0.3.0 to v0.3.1 with **Update and restart** kept the PC registered without creating a duplicate. The next check reported that Copyrade was up to date.
 
 ## Help and bug reports
 
-If Copyrade does not work in a setup that should be supported, check the
-[getting-started guide](getting-started.md) and the
-[architecture notes](architecture.md). Please include the phone, browser,
-Windows version, and general network type when
-[opening an issue](https://github.com/abdullah-mi/Copyrade/issues/new), but do
-not include clipboard contents, account credentials, device codes, or tokens.
+[Open an issue](https://github.com/abdullah-mi/Copyrade/issues/new) with your phone model, browser, Windows and Copyrade versions, network type and steps to reproduce the problem. Leave out private clipboard content, sign-in details, device codes and tokens.
