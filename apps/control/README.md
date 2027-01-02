@@ -1,9 +1,6 @@
 # Copyrade Control Plane
 
-For repository installation, the authenticated staging workflow, and the local
-room-code diagnostic, start with the
-[developer getting-started guide](../../docs/getting-started.md). This file
-focuses on operating the Cloudflare control plane.
+See the [setup guide](../../docs/getting-started.md#local-authenticated-control-plane) for local account and transfer testing.
 
 This Cloudflare Worker serves the mobile React build and provides Copyrade's
 authenticated control plane: account sessions, registered devices, revocation,
@@ -17,6 +14,7 @@ DataChannel between the mobile client and Windows receiver.
 From the repository root:
 
 ```powershell
+npm run build:shared
 npm run build --workspace @copyrade/mobile
 npm run dev --workspace @copyrade/control
 ```
@@ -78,7 +76,7 @@ HTTP-only session cookie. An unexpired session gets a new 30-day lifetime
 when used at least one day after its last refresh. Signing out revokes it.
 
 Device enrollment uses a ten-minute browser approval flow. D1 stores keyed
-hashes of the visible approval code, the desktop-only exchange code, and the
+hashes of the browser approval code, the desktop-only exchange code, and the
 issued device token. Apply `0002_device_enrollment.sql` before deploying code
 that exposes these endpoints. The desktop exchanges its grant once and protects
 the returned token with Electron `safeStorage`.

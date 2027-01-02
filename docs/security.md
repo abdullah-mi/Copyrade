@@ -156,8 +156,8 @@ Larger files and PDF support will need separate storage quotas and cleanup.
   not guarantee protection from malicious software running as the same user.
 - Safari requires user interaction for clipboard reads, can transcode Photos
   assets, and may suspend or close the WebRTC connection in the background.
-- The local room-code connection is unauthenticated. Its public HTTPS tunnel and
-  shared code are development tools, not durable device authorization.
+- The standalone room-code server is an unauthenticated prototype. The current
+  apps use account-based authorization.
 - The Windows installer is unsigned. Running from source
   inherits the security of the local Node/npm environment and installed
   dependencies.

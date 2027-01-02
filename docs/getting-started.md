@@ -14,15 +14,11 @@
 
 ### Send your first item
 
-Try a link. Copy it on your phone, tap **Paste** in Copyrade and confirm any browser prompt. When you see **Sent**, open a Windows text editor and choose **Paste** or press `Ctrl+V`.
+Tap **Paste** in Copyrade on your phone and confirm any browser prompt. When you see **Sent**, paste on your PC or press `Ctrl+V`. The destination app needs to accept the type of content you sent.
 
-| To send | On your phone | On Windows |
-| --- | --- | --- |
-| A quick note | Type and pause | Paste into any text field |
-| An image | Copy it and tap **Paste** | Paste into Paint or Word |
-| A photo file | Tap the folder beside **Paste** | Paste into File Explorer |
+You can also type text and pause to send it, or tap <img src="assets/folder.svg" alt="Send photo file" width="20" align="absmiddle"> to choose a photo file.
 
-**Keep the original format.** The iPhone Photos picker may convert a photo to JPEG. Export the original to Files first. In Copyrade, tap the folder beside **Paste**, choose **Browse** and select the exported file.
+**Keep the original format.** On iPhone, export the original to Files first. In Copyrade, tap <img src="assets/folder.svg" alt="Send photo file" width="20" align="absmiddle">, choose **Browse** and select the exported file.
 
 **Keep a permanent copy.** Choose **Save as** or set an automatic save folder in **Settings** under **Transfers**. A temporary file stays available for up to an hour, until another file replaces it or until Copyrade quits.
 
@@ -86,44 +82,6 @@ npm start --workspace @copyrade/desktop
 
 Follow [Install and connect](#install-and-connect) from step 3. Source builds can use a separate profile and may need their own registration.
 
-## Local unauthenticated connection diagnostic
-
-The local diagnostic starts the in-memory signaling server, Vite mobile client,
-and Electron together:
-
-```powershell
-npm ci
-npm run dev:connection
-```
-
-This builds all shared workspaces automatically. It uses a manually copied
-32-character room code instead of accounts or registered devices. It is for
-protocol development only and must use synthetic data.
-
-A physical iPhone needs HTTPS. The tested temporary-tunnel flow is:
-
-1. Start a tunnel to Vite in a separate terminal:
-
-   ```powershell
-   npx wrangler tunnel quick-start http://127.0.0.1:5173
-   ```
-
-2. Copy only the generated hostname, without `https://`, into the Vite
-   allowlist variable and start the development connection from the repository
-   root:
-
-   ```powershell
-   $env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="example.trycloudflare.com"
-   npm run dev:connection
-   ```
-
-3. Open the HTTPS tunnel URL on the phone, choose **Listen for mobile** in
-   Electron, enter the displayed code on the phone, and connect.
-
-Do not set `server.allowedHosts` to `true`. The tunnel URL is public, ICE uses
-STUN without a TURN fallback, and some networks will not establish a connection.
-See the full [development connection record](connection-spike.md).
-
 ## Local authenticated control plane
 
 Local account testing requires OAuth applications and private development
@@ -131,13 +89,18 @@ secrets. Copy the template without committing the result:
 
 ```powershell
 Copy-Item apps/control/.dev.vars.example apps/control/.dev.vars
+```
+
+Replace every placeholder in `.dev.vars` with local-only values and configure
+the OAuth callback URLs for the local origin before starting the local services.
+
+```powershell
+npm run build:shared
 npm run db:migrate:local --workspace @copyrade/control
 npm run dev:control
 ```
 
-Replace every placeholder in `.dev.vars` with local-only values and configure
-the OAuth callback URLs for the local origin before testing sign-in. The
-checked-in Wrangler configuration references staging resources, while commands
+The checked-in Wrangler configuration references staging resources, while commands
 without `--remote` use Wrangler's separate local D1 state. See
 [`apps/control/README.md`](../apps/control/README.md) for migrations, secrets,
 deployment ordering, and callback details.

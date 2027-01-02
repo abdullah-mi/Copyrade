@@ -5,7 +5,7 @@
 | Requirement | Support |
 | --- | --- |
 | PC | [Copyrade for Windows x64](https://github.com/abdullah-mi/Copyrade/releases/latest) |
-| Phone | A browser with WebRTC and HTTPS access to the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) |
+| Phone | A browser with WebRTC and HTTPS access to the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev/app) |
 | Account | Google or GitHub with a verified email address |
 | Network | A direct WebRTC connection between devices |
 
@@ -23,7 +23,7 @@
 | Safari disconnected in the background | Bring the web app to the foreground. With **Auto connect** enabled, Copyrade can reconnect to a single online PC. Tap the PC yourself if you disconnected or have a draft waiting. |
 | My PC is online but won't connect | Try both devices on the same Wi-Fi. Some networks block direct connections and there is no relay fallback yet. |
 | Safari asks me to paste again | Confirm the native **Paste** prompt to let Safari share the clipboard. |
-| An image arrived as a link or a JPEG | Use the folder button beside **Paste**. To preserve the original format on iPhone, export to Files first, then choose **Browse**. |
+| An image arrived as a link or a JPEG | On iPhone, export the original to Files. Tap <img src="assets/folder.svg" alt="Send photo file" width="20" align="absmiddle"> in Copyrade, choose **Browse** and select the file. |
 
 ## Confirmed setup
 
