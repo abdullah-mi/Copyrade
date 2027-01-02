@@ -93,6 +93,15 @@ behavior. See
 the [developer guide](../../docs/getting-started.md) and [security
 boundaries](../../docs/security.md).
 
+## Release candidates
+
+Release candidates use versions such as `1.0.0-rc.1`. Install the candidate
+manually from the Windows installer workflow artifact. The in-app updater
+only offers stable releases, including the final release of the same version.
+Windows file versions use the fourth field for the candidate number and
+reserve 65535 for the stable build. The app and installer keep the full
+release label.
+
 ## Build an internal Windows installer
 
 From the repository root on Windows, with Node.js 24+ and Inno Setup 6 (set `ISCC` to the compiler path for custom installs):

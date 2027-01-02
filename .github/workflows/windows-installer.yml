@@ -44,7 +44,11 @@ jobs:
         id: installer
         run: |
           @'
-          import { listPackage } from '@electron/asar'
+          import { listPackage, extractFile } from '@electron/asar'
+          import { readFileSync } from 'node:fs'
+          const expected = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')).version
+          const packaged = extractFile('out/Copyrade-win32-x64/resources/app.asar', 'package.json')
+          if (JSON.parse(packaged.toString()).version !== expected) throw new Error('Incorrect app version')
           const entries = listPackage('out/Copyrade-win32-x64/resources/app.asar')
             .map(entry => entry.replaceAll('\\', '/'))
           const allowed = /^\/(?:package\.json|assets(?:\/copyrade(?:-tray\.png|\.ico))?|dist(?:\/index\.html|\/assets(?:\/(?:index-[\w-]+\.(?:css|js)|Copyrade Logo-[\w-]+\.svg))?)?|dist-electron(?:\/[\w-]+\.js)?)$/
@@ -78,23 +82,32 @@ jobs:
           Set-Content -LiteralPath $credential -Value 'test marker'
           $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $expected = '"' + $folder + '\Copyrade.exe" --hidden'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1'
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if ($version -match '-rc\.') {
+            # Use the current app files with the previous stable version in setup.
+            & $compiler /DVersionNumber=0.3.1 /DNumericVersion=0.3.1.0 apps/desktop/installer/copyrade.iss
+            if ($LASTEXITCODE) { throw 'Previous version fixture failed to compile' }
+            Invoke-SetupTest 'out/make/windows/x64/Copyrade-0.3.1.Setup.exe' "$flags /TASKS=startup /DIR=`"$folder`""
+          }
           Invoke-SetupTest $installer "$flags /TASKS=startup /DIR=`"$folder`""
           $app = Join-Path $folder 'Copyrade.exe'
+          if ((Get-ItemPropertyValue $key DisplayVersion) -ne $version) { throw 'Unexpected installed version' }
           if (!(Test-Path $app)) { throw 'Installation failed' }
           if ((Get-ItemPropertyValue $startupKey Copyrade) -ne $expected) { throw 'Incorrect startup entry' }
           Remove-Item -LiteralPath $app
           Invoke-SetupTest $installer $flags
           if (!(Test-Path $app)) { throw 'Repair failed' }
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $compiler /DVersionNumber=999.99.99 apps/desktop/installer/copyrade.iss
+          $target = if ($version -match '-rc\.') { $version.Split('-')[0] } else { '999.99.99' }
+          & $compiler "/DVersionNumber=$target" "/DNumericVersion=$target.65535" apps/desktop/installer/copyrade.iss
           if ($LASTEXITCODE) { throw 'Upgrade fixture failed to compile' }
-          Invoke-SetupTest 'out/make/windows/x64/Copyrade-999.99.99.Setup.exe' $flags
-          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CopyradeWindows_is1'
-          if ((Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Upgrade failed' }
+          Invoke-SetupTest "out/make/windows/x64/Copyrade-$target.Setup.exe" $flags
+          if ((Get-ItemPropertyValue $key DisplayVersion) -ne $target) { throw 'Upgrade failed' }
           if ((Get-ItemPropertyValue $startupKey Copyrade) -ne $expected) { throw 'Startup preference lost' }
           if ((Get-Content -LiteralPath $credential) -ne 'test marker') { throw 'Profile changed during setup' }
           $older = Start-Process -FilePath $installer -ArgumentList $flags -Wait -PassThru
-          if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne '999.99.99') { throw 'Downgrade allowed' }
+          if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne $target) { throw 'Downgrade allowed' }
           Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
           if (Test-Path $app) { throw 'Uninstall failed' }
           if ((Get-Item -LiteralPath $startupKey).GetValueNames() -contains 'Copyrade') { throw 'Startup entry left behind' }

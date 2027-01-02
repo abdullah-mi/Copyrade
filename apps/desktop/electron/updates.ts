@@ -1,14 +1,10 @@
+import { windowsVersion } from './release-version.js'
 import { validAsset } from './installer.js'
 
-function parts(version: string) {
-  if (!/^v?\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version)) return null
-  return version.replace(/^v/, '').split('.').map(Number)
-}
-
 export function newerRelease(current: string, tag: string) {
-  const installed = parts(current)
-  const candidate = parts(tag)
-  if (!installed || !candidate) throw new Error('Invalid release version')
+  const installed = windowsVersion(current.replace(/^v/, ''))
+  const candidate = windowsVersion(tag.replace(/^v/, ''))
+  if (candidate[3] !== 65535) throw new Error('Expected a stable release')
   for (let i = 0; i < candidate.length; i++) {
     if (candidate[i] !== installed[i]) return candidate[i] > installed[i]
   }
