@@ -75,6 +75,12 @@ jobs:
             if ($process.ExitCode) { throw "Setup returned $($process.ExitCode)" }
           }
           $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
+          $occupied = Join-Path $env:RUNNER_TEMP 'Occupied folder'
+          New-Item -ItemType Directory -Path $occupied -Force | Out-Null
+          $marker = Join-Path $occupied 'unrelated.txt'
+          Set-Content -LiteralPath $marker -Value 'keep'
+          $rejected = Start-Process -FilePath $installer -ArgumentList "$flags /DIR=`"$occupied`"" -Wait -PassThru
+          if (!$rejected.ExitCode -or (Get-Content -LiteralPath $marker) -ne 'keep') { throw 'Unsafe installation folder accepted' }
           $profileDir = Join-Path $env:APPDATA 'Copyrade'
           $credential = Join-Path $profileDir 'device-credential.enc'
           if (Test-Path $credential) { throw 'Expected an empty CI profile' }
