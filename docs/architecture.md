@@ -139,13 +139,11 @@ The current device credential is stored under Electron's per-user `userData`
 directory. It is protected with Windows DPAPI through `safeStorage`, but this
 does not protect it from all malware running as the same Windows user.
 
-## Development-only connection
+## Local development
 
-`npm run dev:connection` uses a separate loopback Node signaling server and a
-manually copied room code. It is unauthenticated, uses synthetic content, and is
-retained only for isolated protocol development. It is not the staging
-architecture described above. See the
-[development connection record](connection-spike.md).
+Use the [local Worker](getting-started.md#local-authenticated-control-plane) for account and transfer testing.
+The standalone signaling server in `apps/signal` belongs to the
+[room-code prototype](connection-spike.md). The current clients use authenticated signaling.
 
 ## Transfers and desktop operation
 

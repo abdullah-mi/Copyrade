@@ -7,8 +7,7 @@ Copyrade uses these messages for clipboard payload delivery over a WebRTC
 DataChannel. Signaling messages are a separate control-plane concern and are not
 defined here.
 
-Version 1 is used by both the local diagnostic and authenticated hosted path.
-It supports inline text plus chunked JPEG and PNG image representations. It
+Version 1 supports one item per transfer. Text travels inline. Clipboard images and photo files travel in chunks. It
 does not support original files or multiple simultaneous representations.
 
 The runtime implementation and validation tests live in

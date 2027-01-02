@@ -152,6 +152,16 @@ body:has(.welcome) { min-width: 0; }
   border-block: 1px solid var(--border);
 }
 
+.welcome .photo-action {
+  display: inline-flex;
+  padding: .15em;
+  vertical-align: middle;
+  border-radius: .25em;
+  background: var(--file-button);
+  color: var(--heading);
+  border: 1px solid var(--border);
+}
+
 .welcome summary { cursor: pointer; font-weight: 600; padding-block: .9rem; }
 .welcome summary::marker { color: var(--accent); }
 .welcome details + details { border-top: 1px solid var(--border); }

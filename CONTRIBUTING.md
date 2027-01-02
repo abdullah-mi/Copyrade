@@ -16,7 +16,7 @@ implementation contributions that fit the current roadmap.
 ## Development workflow
 
 1. Fork the repository and create a focused branch from `main`, such as
-   `feat/image-transfer` or `fix/reconnect-timeout`.
+   `feat/share-sheet` or `fix/reconnect-timeout`.
 2. Install dependencies with `npm ci`.
 3. Build shared packages with `npm run build:shared` before running an
    individual application.
@@ -44,7 +44,7 @@ A useful report includes:
 
 - expected and observed behavior;
 - reproducible steps using synthetic content;
-- phone, browser, Windows, and Electron versions;
+- phone model, browser, Windows and Copyrade versions (include Electron for source builds);
 - relevant network conditions;
 - sanitized error messages and state transitions.
 

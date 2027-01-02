@@ -29,7 +29,5 @@ npm run build:shared
 npm run dev --workspace @copyrade/mobile
 ```
 
-Localhost can exercise UI and clipboard acquisition. Phone access requires
-HTTPS, and a complete connection also requires either the authenticated control
-plane or the development signaling process. See the
-[developer guide](../../docs/getting-started.md).
+Use localhost to test the interface and clipboard access. A phone needs HTTPS.
+For sign-in and transfers, run the [local Worker](../../docs/getting-started.md#local-authenticated-control-plane).

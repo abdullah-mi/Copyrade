@@ -1,13 +1,9 @@
-# Copyrade Transfer Coordination
+# Copyrade transfer coordination
 
-This private workspace package coordinates Copyrade's text transfer protocol
-without depending on React, Electron, or a browser UI.
+This package coordinates text, image and photo file transfers over a WebRTC DataChannel.
 
-It owns sender-side transfer IDs, one-at-a-time delivery, acknowledgement
-matching, timeouts, and disconnect failures. On the receiver side it validates
-incoming protocol data, calls a supplied clipboard adapter, and emits an
-acknowledgement only after that adapter reports a successful write.
+The sender tracks one transfer at a time and matches acknowledgements by ID and byte count. For images and files, it also splits the bytes into chunks and limits how much data it queues.
 
-The package never logs or persists clipboard content. Its automated tests use
-synthetic text and cover acknowledgement ordering, mismatched responses,
-write failures, timeouts, and disconnects.
+The receiver checks chunk order, byte length and SHA-256 before handing the data to the desktop app. It acknowledges delivery after the clipboard write or file save succeeds.
+
+See the [protocol reference](../../docs/protocol.md) for the wire format.

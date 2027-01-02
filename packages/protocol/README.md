@@ -1,19 +1,11 @@
-# Copyrade Protocol
+# Copyrade protocol
 
-This private workspace package defines the versioned application messages that
-will cross Copyrade's WebRTC DataChannel.
+This package defines and validates the messages sent over Copyrade’s WebRTC DataChannel.
 
-The initial protocol supports:
+- Text and links travel in a single `CLIPBOARD_TRANSFER` message.
+- Clipboard images and photo files use a start message, ordered chunks and an end message.
+- The receiver returns `CLIPBOARD_ACK` for text and images or `FILE_ACK` for photo files after successful delivery.
 
-- `CLIPBOARD_TRANSFER` with one bounded `text/plain` representation;
-- `CLIPBOARD_ACK` after a successful native clipboard write;
-- `ERROR` for explicit transfer failures.
+The parser rejects malformed messages without including clipboard contents in errors. The control plane authorizes connections separately.
 
-Incoming data is validated at runtime because TypeScript types disappear when
-the code runs and cannot make network input trustworthy. Validation rejects
-unknown fields, unsupported versions, invalid transfer IDs, false byte lengths,
-oversized content, and malformed JSON without including clipboard contents in
-errors.
-
-Protocol validation does not authenticate a peer. Authentication and device
-authorization belong to the future control plane and session setup.
+See the [protocol reference](../../docs/protocol.md) for message formats, limits and error codes.

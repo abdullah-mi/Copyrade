@@ -92,7 +92,7 @@ export function Welcome() {
             <li>
               <InterfaceIcon name="clipboard" />
               <h3>Send and paste</h3>
-              <p>Copy a link and tap <strong>Paste</strong> in Copyrade on your phone. Once it’s sent, choose <strong>Paste</strong> in your Windows app or press <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p>
+              <p>Tap <strong>Paste</strong> in Copyrade on your phone. When you see <strong>Sent</strong>, paste on your PC or press <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p>
             </li>
           </ol>
         </section>
@@ -101,7 +101,7 @@ export function Welcome() {
           <div>
             <details>
               <summary>Can I send an original iPhone photo?</summary>
-              <p>Export the original to Files. In Copyrade, tap the folder next to <strong>Paste</strong>, choose <strong>Browse</strong> and pick the file. Paste it into File Explorer on Windows.</p>
+              <p>Export the original to Files. In Copyrade, tap <span className="photo-action" role="img" aria-label="Send photo file"><InterfaceIcon name="folder" /></span> and select the exported file.</p>
             </details>
             <details>
               <summary>Does Copyrade store my clipboard?</summary>
