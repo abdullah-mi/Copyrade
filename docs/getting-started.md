@@ -7,14 +7,14 @@
 1. Download the **Windows x64 installer** from the [latest release](https://github.com/abdullah-mi/Copyrade/releases/latest). Under **Assets**, choose the file ending in `.Setup.exe`.
 2. Run setup. Choose an installation folder, a desktop shortcut and whether to start Copyrade with Windows.
 3. Select **Register this PC**. Sign in with Google or GitHub, check the PC name and select **Approve device**. Close the tab when you see **PC registered**.
-4. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev) on your phone. Sign in to the same account and tap your PC under **Devices**.
+4. Open the [web app](https://copyrade-staging.abdullahijaz-m.workers.dev/app) on your phone. Sign in to the same account and tap your PC under **Devices**.
 
 > [!NOTE]
 > Windows may show a publisher warning because the installer is unsigned. The checksum file is optional.
 
 ### Send your first item
 
-Try a link. Copy it on your phone, tap **Paste** in Copyrade and confirm any browser prompt. When you see **Sent**, press `Ctrl+V` in a Windows text editor.
+Try a link. Copy it on your phone, tap **Paste** in Copyrade and confirm any browser prompt. When you see **Sent**, open a Windows text editor and choose **Paste** or press `Ctrl+V`.
 
 | To send | On your phone | On Windows |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Try a link. Copy it on your phone, tap **Paste** in Copyrade and confirm any bro
 | An image | Copy it and tap **Paste** | Paste into Paint or Word |
 | A photo file | Tap the folder beside **Paste** | Paste into File Explorer |
 
-**Keep the original format.** On iPhone, export the original to Files and select it there. Photos may provide a JPEG copy.
+**Keep the original format.** The iPhone Photos picker may convert a photo to JPEG. Export the original to Files first. In Copyrade, tap the folder beside **Paste**, choose **Browse** and select the exported file.
 
 **Keep a permanent copy.** Choose **Save as** or set an automatic save folder in **Settings** under **Transfers**. A temporary file stays available for up to an hour, until another file replaces it or until Copyrade quits.
 

@@ -18,6 +18,7 @@ import {
   type OutgoingTransferResult,
 } from '@copyrade/transfer'
 import type { ImageMimeType } from '@copyrade/protocol'
+import { Welcome } from './Welcome'
 import { authClient } from './auth-client'
 import { AccountDetails } from './AccountDetails'
 import { DeliveryTime } from '../../../ui/DeliveryTime'
@@ -157,6 +158,7 @@ function App() {
   const [deviceMessage, setDeviceMessage] = useState('')
   const [enrollmentCode] = useState(() => new URLSearchParams(location.search).get('enroll'))
   const isEnrollmentPage = enrollmentCode !== null || location.pathname === '/register'
+  const showWelcome = !session && !isEnrollmentPage && !authMessage && !panel && location.pathname === '/'
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
   const [isRequestingConnection, setIsRequestingConnection] = useState(false)
   const [autoConnect, setAutoConnect] = useState(() => {
@@ -378,13 +380,14 @@ function App() {
   useEffect(() => {
     if (sessionCheck !== 'ready') return
 
+    if (showWelcome) return
     const destination = isEnrollmentPage ? '/register' : session ? '/app' : '/login'
     if (location.pathname !== destination) {
       const url = new URL(location.href)
       url.pathname = destination
       history.replaceState(history.state, '', url)
     }
-  }, [sessionCheck, session, isEnrollmentPage])
+  }, [sessionCheck, session, isEnrollmentPage, showWelcome])
 
   useEffect(() => {
     if (!session || isEnrollmentPage) return
@@ -1077,6 +1080,8 @@ function App() {
     )
   }
 
+  if (showWelcome) return <Welcome />
+
   if (!session) {
     return (
       <main className="sign-in-shell" aria-labelledby="page-title">
@@ -1107,6 +1112,7 @@ function App() {
             <p role="status">Signing in…</p>
           )}
           {authMessage && <p role="alert">{statusCopy(authMessage)}</p>}
+          {!isEnrollmentPage && <a className="welcome-link" href="/welcome">How Copyrade works</a>}
         </section>
       </main>
     )

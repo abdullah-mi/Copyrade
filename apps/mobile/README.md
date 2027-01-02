@@ -4,6 +4,9 @@ This React/Vite app is Copyrade's phone-facing sender and browser account UI. Th
 supports Google and GitHub sign-in, PC approval, device management and
 authenticated WebRTC transfers.
 
+Signed-out visitors see the introduction at `/`. The web app opens at `/app`,
+PC approval uses `/register`, and `/welcome` shows the demo without checking the current session.
+
 ## Sending to Windows
 
 - **Paste** reads text, links or a JPEG or PNG image. Safari may ask you to
