@@ -12,13 +12,15 @@ export function useUpdates() {
   const startupTimer = useRef<number | undefined>(undefined)
   const pending = useRef(false)
 
-  async function check() {
+  async function check(manual = false) {
     if (pending.current) return
     pending.current = true
     window.clearTimeout(startupTimer.current)
     setChecking(true)
     try {
-      setStatus(await window.copyrade.system.checkUpdates())
+      const result = await window.copyrade.system.checkUpdates()
+      setStatus(result)
+      if (manual && result.available) setVisible(true)
     } catch {
       setStatus({ message: 'Could not check for updates', available: false })
     } finally {
@@ -36,8 +38,8 @@ export function useUpdates() {
   }, [])
 
   function open() {
-    setVisible(true)
-    if (!status.available) void check()
+    if (status.available) setVisible(true)
+    else void check(true)
   }
 
   async function install() {

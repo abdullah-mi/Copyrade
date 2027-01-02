@@ -842,15 +842,20 @@ function App() {
                   </label>
                   <div className="action-row">
                     <button type="button" className="secondary-button update-trigger" aria-haspopup="dialog"
-                      onClick={updates.open}>
+                      onClick={updates.open} disabled={updates.checking}>
                       <InterfaceIcon name="refresh" />
-                      {updates.available ? 'Review update' : 'Check for updates'}
+                      {updates.checking ? 'Checking...' : updates.available ? 'Review update' : 'Check for updates'}
                     </button>
                     <button type="button" className="secondary-button" onClick={() => void openLink('releases')}>
                       <InterfaceIcon name="external" /> View releases
                     </button>
                   </div>
-                  {updates.visible && <UpdateDialog updates={updates} />}
+                  {!updates.checking && !updates.available && updates.message && (
+                    <p role="status" className="status" data-current={updates.message === 'Copyrade is up to date'}>
+                      {updates.message}
+                    </p>
+                  )}
+                  {updates.visible && updates.available && <UpdateDialog updates={updates} />}
                 </section>
               </div>
               <section className="settings-group about-copyrade" aria-labelledby="about-title">
