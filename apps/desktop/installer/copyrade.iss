@@ -7,6 +7,7 @@
 [Setup]
 AppId=CopyradeWindows
 AppName=Copyrade
+UninstallDisplayName=Copyrade
 AppVersion={#VersionNumber}
 VersionInfoVersion={#NumericVersion}
 AppPublisher=Abdullah Ijaz
@@ -27,8 +28,8 @@ RestartApplications=no
 CloseApplications=no
 
 [Tasks]
-Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: startup; Description: "Start Copyrade with Windows"; Flags: unchecked
+Name: desktopicon; Description: "Create a desktop shortcut"
+Name: startup; Description: "Start Copyrade with Windows"
 
 [Files]
 Source: "{#BuildRoot}\Copyrade-win32-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -45,6 +46,7 @@ Filename: "{app}\Copyrade.exe"; Flags: nowait; Check: RestartRequested
 var
   ExistingDir, ExistingVersion: String;
   Legacy: Boolean;
+  RemoveProfile: Boolean;
 
 function RestartRequested: Boolean;
 begin
@@ -126,12 +128,20 @@ begin
     Result := CompareText(Command, '"' + AddBackslash(ExistingDir) + 'Copyrade.exe" --hidden') = 0;
 end;
 
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (ExistingVersion <> '') and
+    ((PageID = wpSelectDir) or (PageID = wpSelectTasks) or (PageID = wpReady));
+end;
+
 procedure InitializeWizard;
 begin
-  if not WizardSilent or (ExistingDir <> '') then
+  if ExistingVersion <> '' then
   begin
     if OwnStartupEntry then WizardSelectTasks('startup')
     else WizardSelectTasks('!startup');
+    if FileExists(ExpandConstant('{userdesktop}\Copyrade.lnk')) then WizardSelectTasks('desktopicon')
+    else WizardSelectTasks('!desktopicon');
   end;
 end;
 
@@ -153,6 +163,87 @@ begin
   end;
 end;
 
+function IsNormalDirectory(Dir: String): Boolean;
+var
+  Entry: TFindRec;
+begin
+  Result := FindFirst(Dir, Entry);
+  if Result then
+  begin
+    Result := ((Entry.Attributes and $410) = $10);
+    FindClose(Entry);
+  end;
+end;
+
+// RC1 could leave the running Electron image and its loaded libraries behind.
+function IsInterruptedUninstall(Dir: String): Boolean;
+var
+  Entry: TFindRec;
+  Name: String;
+begin
+  Result := False;
+  if CompareText(RemoveBackslash(Dir), ExpandConstant('{localappdata}\Programs\Copyrade')) <> 0 then Exit;
+  if not IsNormalDirectory(RemoveBackslash(Dir)) or
+     not IsNormalDirectory(AddBackslash(Dir) + 'resources') then Exit;
+  if not FileExists(AddBackslash(Dir) + 'Copyrade.exe') or
+     not FileExists(AddBackslash(Dir) + 'resources\app.asar') then Exit;
+  if not FindFirst(AddBackslash(Dir) + 'resources\*', Entry) then Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then
+        if (Lowercase(Entry.Name) <> 'app.asar') or ((Entry.Attributes and $410) <> 0) then Exit;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  if not FindFirst(AddBackslash(Dir) + '*', Entry) then Exit;
+  try
+    repeat
+      Name := Lowercase(Entry.Name);
+      if (Entry.Attributes and $400) <> 0 then Exit;
+      if ((Entry.Attributes and $10) <> 0) and (Name <> '.') and (Name <> '..') and
+        (Name <> 'resources') then Exit;
+      if (Name <> '.') and (Name <> '..') and (Name <> 'copyrade.exe') and
+         (Name <> 'resources') and (Name <> 'd3dcompiler_47.dll') and
+         (Name <> 'dxcompiler.dll') and (Name <> 'dxil.dll') and
+         (Name <> 'ffmpeg.dll') and (Name <> 'vk_swiftshader.dll') then Exit;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  Result := True;
+end;
+
+// Opening for exclusive read/write never truncates or modifies the executable.
+function AppReleased(Dir: String): Boolean;
+var
+  Handle: TFileStream;
+  Exe: String;
+begin
+  Exe := AddBackslash(Dir) + 'Copyrade.exe';
+  Result := True;
+  if not FileExists(Exe) then Exit;
+  try
+    Handle := TFileStream.Create(Exe, 2);
+    Handle.Free;
+  except
+    Result := False;
+  end;
+end;
+
+function WaitForExit(Dir: String): Boolean;
+var
+  Attempt: Integer;
+begin
+  Result := True;
+  for Attempt := 1 to 20 do
+  begin
+    if AppReleased(Dir) then Exit;
+    Sleep(150);
+  end;
+  Result := False;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Updater, LegacyDir: String;
@@ -161,8 +252,11 @@ begin
   Result := '';
   if (ExistingDir <> '') and (CompareText(RemoveBackslash(ExistingDir), RemoveBackslash(WizardDirValue)) <> 0) then
     Result := 'Uninstall Copyrade before changing its location.'
-  else if (ExistingDir = '') and DirExists(WizardDirValue) and not DirIsEmpty(WizardDirValue) then
-    Result := 'Choose an empty folder for Copyrade.';
+  else if (ExistingDir = '') and DirExists(WizardDirValue) and not DirIsEmpty(WizardDirValue)
+    and not IsInterruptedUninstall(WizardDirValue) then
+    Result := 'Choose an empty folder for Copyrade.'
+  else if not WaitForExit(WizardDirValue) then
+    Result := 'Quit Copyrade from the notification area, then retry setup.';
   if (Result <> '') or not Legacy then Exit;
 
   LegacyDir := ExpandConstant('{localappdata}\Copyrade');
@@ -187,10 +281,89 @@ begin
     RegDeleteValue(HKCU, '{#RunKey}', 'Copyrade');
 end;
 
+function InitializeUninstall: Boolean;
+begin
+  Result := False;
+  while not WaitForExit(ExpandConstant('{app}')) do
+  begin
+    if UninstallSilent then Exit;
+    if MsgBox('Copyrade is still running or in use. Quit Copyrade from the notification area, then retry.',
+      mbInformation, MB_RETRYCANCEL) <> IDRETRY then Exit;
+  end;
+  Result := True;
+end;
+
+procedure InitializeUninstallProgressForm;
+var
+  Options: TSetupForm;
+  Keep: TNewCheckBox;
+  Detail: TNewStaticText;
+  ContinueButton: TNewButton;
+begin
+  RemoveProfile := False;
+  if UninstallSilent then Exit;
+#if Ver >= EncodeVer(6, 6, 0)
+  Options := CreateCustomForm(420, 155, True, True);
+#else
+  Options := CreateCustomForm;
+  Options.ClientWidth := ScaleX(420);
+  Options.ClientHeight := ScaleY(155);
+#endif
+  try
+    Options.Caption := 'Copyrade';
+    Keep := TNewCheckBox.Create(Options);
+    Keep.Parent := Options;
+    Keep.SetBounds(ScaleX(20), ScaleY(18), ScaleX(385), ScaleY(24));
+    Keep.Caption := 'Keep my sign-in and settings on this PC';
+    Keep.Checked := True;
+    Detail := TNewStaticText.Create(Options);
+    Detail.Parent := Options;
+    Detail.AutoSize := False;
+    Detail.WordWrap := True;
+    Detail.SetBounds(ScaleX(20), ScaleY(50), ScaleX(380), ScaleY(52));
+    Detail.Caption := 'Clear this option to start fresh next time. Saved photos and your Copyrade account will stay intact.';
+    ContinueButton := TNewButton.Create(Options);
+    ContinueButton.Parent := Options;
+    ContinueButton.SetBounds(ScaleX(300), ScaleY(110), ScaleX(100), ScaleY(28));
+    ContinueButton.Caption := 'Continue';
+    ContinueButton.Default := True;
+    ContinueButton.ModalResult := mrOk;
+    if Options.ShowModal = mrOk then RemoveProfile := not Keep.Checked;
+  finally
+    Options.Free;
+  end;
+end;
+
+procedure ClearLocalSettings;
+var
+  Profile, Storage, Database: String;
+  Failed: Boolean;
+begin
+  Profile := ExpandConstant('{userappdata}\Copyrade');
+  Storage := Profile + '\Local Storage';
+  Database := Storage + '\leveldb';
+  if not DirExists(Profile) then Exit;
+  Failed := not IsNormalDirectory(Profile);
+  if not Failed then
+  begin
+    if FileExists(Profile + '\device-credential.enc') then
+      if not DeleteFile(Profile + '\device-credential.enc') then Failed := True;
+    if FileExists(Profile + '\save-folder.json') then
+      if not DeleteFile(Profile + '\save-folder.json') then Failed := True;
+    if DirExists(Database) then
+    begin
+      if not IsNormalDirectory(Storage) or not IsNormalDirectory(Database) then Failed := True
+      else if not DelTree(Database, True, True, False) then Failed := True;
+    end;
+  end;
+  if Failed then MsgBox('Some local sign-in or settings data could not be removed. Remove this PC from Devices in the web app to revoke its access.', mbError, MB_OK);
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Command: String;
 begin
+  if (Step = usPostUninstall) and RemoveProfile then ClearLocalSettings;
   if Step = usUninstall then
     if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Copyrade', Command) then
       if CompareText(Command, ExpandConstant('"{app}\Copyrade.exe" --hidden')) = 0 then

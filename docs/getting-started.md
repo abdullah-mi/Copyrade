@@ -5,10 +5,10 @@
 ### Install and connect
 
 1. Open the [latest Windows x64 release](https://github.com/abdullah-mi/Copyrade/releases/latest).
-   Under **Assets**, download the file ending in `.Setup.exe`. The adjacent
-   `.sha256` file contains the checksum. Windows may warn about the unsigned installer.
+   Under **Assets**, download the file ending in `.Setup.exe`. The optional checksum is in
+   `SHA256SUMS.txt` or, on older releases, the file ending in `.sha256`. Windows may warn about the unsigned installer.
 2. Run setup from your Windows account. Choose an empty installation folder
-   and whether to start Copyrade with Windows.
+   and choose whether to add a desktop shortcut and start Copyrade with Windows.
 3. Open Copyrade from Start and choose **Register this PC**. Sign in with Google
    or GitHub, check the PC name and choose **Approve device**. When you see
    **PC registered**, you can close the tab.
@@ -35,7 +35,8 @@ choose **Update and restart** when a newer version is available. If you see
 
 - **Manual upgrade**. Quit Copyrade from the tray and run the latest installer
   from the same Windows account. Choose **Upgrade** to keep the installation
-  folder. For v0.2.0 or earlier, setup asks before removing the legacy app.
+  folder. From RC2 onward, upgrades keep your existing startup and desktop
+  shortcut choices. For v0.2.0 or earlier, setup asks before removing the legacy app.
 - **Repair**. Run the same installer version again and choose **Repair** to
   restore missing program files.
 - **Move the app**. Uninstall it before choosing another installation folder.
@@ -61,7 +62,12 @@ your Copyrade account.
 If you’re retiring the PC, open the
 [Copyrade web app](https://copyrade-staging.abdullahijaz-m.workers.dev) and
 press and hold that PC under **Devices**, then select **Remove device**. This revokes
-its access, even if you’ve already uninstalled the app.
+access, even if you’ve already uninstalled the app.
+
+Starting with 1.0.0-rc.2, **Keep my sign-in and settings on this PC** is
+selected by default during removal. Clear it to delete the local credential
+and preferences. This leaves saved photos and the online account intact.
+Remove the device in the web app to revoke its registration.
 
 ### Reset the desktop app
 

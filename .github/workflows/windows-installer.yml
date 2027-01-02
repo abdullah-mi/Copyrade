@@ -63,7 +63,7 @@ jobs:
           $fileName = "Copyrade-$version.Setup.exe"
           $installer = "out/make/windows/x64/$fileName"
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
-          "$hash  $fileName" | Set-Content -LiteralPath "$installer.sha256" -Encoding ascii
+          "$hash  $fileName" | Set-Content -LiteralPath (Join-Path (Split-Path $installer) 'SHA256SUMS.txt') -Encoding ascii
           "version=$version" >> $env:GITHUB_OUTPUT
           "path=$installer" >> $env:GITHUB_OUTPUT
       - name: Test custom installation, repair, upgrade and removal
@@ -94,6 +94,7 @@ jobs:
           Invoke-SetupTest $installer "$flags /TASKS=startup /DIR=`"$folder`""
           $app = Join-Path $folder 'Copyrade.exe'
           if ((Get-ItemPropertyValue $key DisplayVersion) -ne $version) { throw 'Unexpected installed version' }
+          if ((Get-ItemPropertyValue $key DisplayName) -ne 'Copyrade') { throw 'Unexpected display name' }
           if (!(Test-Path $app)) { throw 'Installation failed' }
           if ((Get-ItemPropertyValue $startupKey Copyrade) -ne $expected) { throw 'Incorrect startup entry' }
           Remove-Item -LiteralPath $app
@@ -108,7 +109,16 @@ jobs:
           if ((Get-Content -LiteralPath $credential) -ne 'test marker') { throw 'Profile changed during setup' }
           $older = Start-Process -FilePath $installer -ArgumentList $flags -Wait -PassThru
           if (!$older.ExitCode -or (Get-ItemPropertyValue $key DisplayVersion) -ne $target) { throw 'Downgrade allowed' }
-          Invoke-SetupTest (Join-Path $folder 'unins000.exe') $flags
+          $uninstaller = Join-Path $folder 'unins000.exe'
+          $locked = [IO.File]::OpenRead($app)
+          try {
+            $blocked = Start-Process -FilePath $uninstaller -ArgumentList $flags -Wait -PassThru
+            if (!(Test-Path $uninstaller) -or !(Test-Path $key)) { throw 'Removed a running installation' }
+          } finally {
+            $locked.Dispose()
+          }
+          Invoke-SetupTest $uninstaller $flags
+          if ((Get-Content -LiteralPath $credential) -ne 'test marker') { throw 'Silent uninstall lost registration' }
           if (Test-Path $app) { throw 'Uninstall failed' }
           if ((Get-Item -LiteralPath $startupKey).GetValueNames() -contains 'Copyrade') { throw 'Startup entry left behind' }
       - name: Upload Windows installer
@@ -117,7 +127,7 @@ jobs:
           name: copyrade-windows-x64-${{ steps.installer.outputs.version }}
           path: |
             ${{ steps.installer.outputs.path }}
-            ${{ steps.installer.outputs.path }}.sha256
+            out/make/windows/x64/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
