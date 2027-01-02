@@ -16,6 +16,8 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=auto
+DisableProgramGroupPage=yes
+DirExistsWarning=no
 UsePreviousAppDir=yes
 WizardStyle=modern
 SetupIconFile=..\assets\copyrade.ico
@@ -242,6 +244,25 @@ begin
     Sleep(150);
   end;
   Result := False;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if (CurPageID <> wpSelectDir) or (ExistingDir <> '') or WizardSilent then Exit;
+  Dir := WizardDirValue;
+  if not DirExists(Dir) or DirIsEmpty(Dir) then Exit;
+  if IsInterruptedUninstall(Dir) then
+    Result := TaskDialogMsgBox('Restore Copyrade?',
+      'A previous uninstall left Copyrade files in this folder. Setup can replace them and keep your sign-in and settings.',
+      mbConfirmation, MB_OKCANCEL, ['Restore Copyrade', 'Back'], 0) = IDOK
+  else
+  begin
+    MsgBox('This folder contains other files. Choose an empty folder for Copyrade.', mbInformation, MB_OK);
+    Result := False;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
