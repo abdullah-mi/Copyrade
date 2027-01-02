@@ -1,6 +1,6 @@
 # Copyrade Data Protocol
 
-- Status: implemented protocol for text and bounded image transfer
+- Status: text, clipboard images and photo files
 - Current version: `1`
 
 Copyrade uses these messages for clipboard payload delivery over a WebRTC

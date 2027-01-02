@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179" height="40" viewBox="0 0 179 40">
+  <rect width="179" height="40" rx="8" fill="#1864bf"/>
+  <g transform="translate(14 10)" stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 2v11m-5-5 5 5 5-5M2 13v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>
+  </g>
+  <text x="43" y="25" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#ffffff">Get Windows app</text>
+</svg>
